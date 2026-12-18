@@ -11,20 +11,12 @@ function formatCurrency(value) {
     // Verificar se appData já foi inicializado
     const currency = (typeof appData !== 'undefined' && appData?.settings?.currency) ? appData.settings.currency : 'EUR';
     if (currency === 'EUR') {
-        return `€ ${value.toFixed(2)}`;
+        return `€ ${Number(value || 0).toFixed(2)}`;
     }
-    return `R$ ${value.toFixed(2)}`;
+    return `R$ ${Number(value || 0).toFixed(2)}`;
 }
 
-function escapeHTML(str) {
-    if (!str) return '';
-    return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-}
+const escapeHTML = window.PlanejadorUtils.escapeHtml;
 
 // Dados da aplicação
 const appData = {
@@ -37,12 +29,8 @@ const appData = {
     expenses: [],
     recipes: [],
     inventory: [], // Inventário da casa
-    promotions: [], // Promoções carregadas
     preferences: {
-        vegetarian: false,
-        lowCarb: false,
-        lactoseFree: false,
-        economy: true
+        vegetarian: false
     },
     settings: {
         userName: "Família de 2 Pessoas",
@@ -50,7 +38,6 @@ const appData = {
         currency: "EUR", // Euro como padrão
         notifications: {
             shopping: true,
-            promotions: true,
             recipes: false
         }
     }
@@ -66,16 +53,31 @@ let editingMealDay = null;
 
 // API Configuration
 const MEAL_DB_API = 'https://www.themealdb.com/api/json/v1/1';
-const SPOONACULAR_API_KEY = '26b945a353764564900d4a76546373af';
+// Sem chave no código: a Spoonacular é opcional e usa a chave que o
+// utilizador guardar nas Configurações (só neste aparelho, fora da exportação).
+// A chave que esteve neste ficheiro deve ser rodada/revogada pelo dono.
+const SPOONACULAR_KEY_STORAGE = 'planejadorSpoonacularKey';
+function getSpoonacularKey() {
+    try { return localStorage.getItem(SPOONACULAR_KEY_STORAGE) || ''; } catch { return ''; }
+}
+async function fetchJson(url, timeoutMs = 12000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        const response = await fetch(url, { signal: controller.signal });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return await response.json();
+    } finally {
+        clearTimeout(timer);
+    }
+}
 const SPOONACULAR_API = 'https://api.spoonacular.com';
 const TRANSLATE_API = 'https://api.mymemory.translated.net/get';
-const CORS_PROXY = 'https://api.allorigins.win/raw?url='; // Proxy público para contornar CORS
 
 const SUPERMARKETS = {
     CONTINENTE: {
         name: 'Continente',
-        searchUrl: 'https://www.continente.pt/pt/pesquisa/?q=',
-        jsonSuffix: '&format=json'
+        searchUrl: 'https://www.continente.pt/pt/pesquisa/?q='
     },
     AUCHAN: {
         name: 'Auchan',
@@ -124,9 +126,7 @@ document.addEventListener('DOMContentLoaded', function() {
     updateUI();
     updateCurrentWeek();
     updateInventory();
-    loadPromotions().then(() => {
-        displayPromotions();
-    });
+    displayPromotions();
 });
 
 // ============================================
@@ -156,98 +156,27 @@ function saveDataToStorageWithToast() {
 function loadDataFromStorage() {
     try {
         const saved = localStorage.getItem('planejadorAlimentar');
-        if (saved) {
-            const parsed = JSON.parse(saved);
-            Object.assign(appData, parsed);
+        if (!saved) return; // primeira utilização: começa vazio, sem dados de exemplo
+        const clean = window.PlanejadorUtils.sanitizeAppData(JSON.parse(saved));
+        if (clean) {
+            Object.assign(appData, clean);
         } else {
-            loadSampleData();
+            console.error('Dados guardados em formato não reconhecido; a começar vazio.');
         }
     } catch (error) {
-        console.error('Erro ao carregar dados:', error);
-        loadSampleData();
+        console.error('Erro ao carregar dados (a começar vazio):', error);
     }
 }
 
 function clearAllData() {
     if (confirm("Tem certeza que deseja excluir TODOS os dados? Esta ação não pode ser desfeita.")) {
         localStorage.removeItem('planejadorAlimentar');
+        localStorage.removeItem(SPOONACULAR_KEY_STORAGE);
         location.reload();
     }
 }
 
-// ============================================
-// DADOS DE EXEMPLO
-// ============================================
-
-function loadSampleData() {
-    if (appData.mealPlan && Object.keys(appData.mealPlan).length > 0) {
-        return; // Já tem dados
-    }
-
-    appData.mealPlan = {
-        monday: [
-            { time: "Café", meal: "Pão integral com ovos e suco" },
-            { time: "Almoço", meal: "Frango grelhado com arroz e salada" },
-            { time: "Jantar", meal: "Sopa de legumes" }
-        ],
-        tuesday: [
-            { time: "Café", meal: "Iogurte com granola e frutas" },
-            { time: "Almoço", meal: "Peixe assado com purê e brócolis" },
-            { time: "Jantar", meal: "Sanduíche natural" }
-        ],
-        wednesday: [
-            { time: "Café", meal: "Aveia com banana e mel" },
-            { time: "Almoço", meal: "Lasanha de berinjela" },
-            { time: "Jantar", meal: "Omelete com salada" }
-        ],
-        thursday: [
-            { time: "Café", meal: "Vitamina de frutas com pão" },
-            { time: "Almoço", meal: "Feijoada light" },
-            { time: "Jantar", meal: "Torta de legumes" }
-        ],
-        friday: [
-            { time: "Café", meal: "Pão de queijo com café" },
-            { time: "Almoço", meal: "Macarrão ao molho pesto" },
-            { time: "Jantar", meal: "Pizza caseira" }
-        ],
-        saturday: [
-            { time: "Café", meal: "Panquecas americanas" },
-            { time: "Almoço", meal: "Churrasco em família" },
-            { time: "Jantar", meal: "Restaurante (especial)" }
-        ],
-        sunday: [
-            { time: "Café", meal: "Bolo caseiro com café" },
-            { time: "Almoço", meal: "Frango assado com batatas" },
-            { time: "Jantar", meal: "Sobras do almoço" }
-        ]
-    };
-
-    if (appData.shoppingList.length === 0) {
-        appData.shoppingList = [
-            { id: 1, name: "Arroz", quantity: 2, unit: "kg", category: "Mercado", price: 12.00, checked: false },
-            { id: 2, name: "Feijão", quantity: 1, unit: "kg", category: "Mercado", price: 8.50, checked: false },
-            { id: 3, name: "Macarrão", quantity: 2, unit: "pacotes", category: "Mercado", price: 6.00, checked: false },
-            { id: 4, name: "Frango", quantity: 2, unit: "kg", category: "Açougue", price: 30.00, checked: false },
-            { id: 5, name: "Peixe", quantity: 1, unit: "kg", category: "Açougue", price: 25.00, checked: false },
-            { id: 6, name: "Tomate", quantity: 1.5, unit: "kg", category: "Hortifruti", price: 9.00, checked: false },
-            { id: 7, name: "Alface", quantity: 2, unit: "un", category: "Hortifruti", price: 4.00, checked: false },
-            { id: 8, name: "Cenoura", quantity: 1, unit: "kg", category: "Hortifruti", price: 3.50, checked: false },
-            { id: 9, name: "Leite", quantity: 4, unit: "L", category: "Laticínios", price: 16.00, checked: false },
-            { id: 10, name: "Ovos", quantity: 12, unit: "un", category: "Mercado", price: 12.00, checked: false }
-        ];
-    }
-
-    if (appData.expenses.length === 0) {
-        const today = new Date();
-        appData.expenses = [
-            { id: 1, date: formatDate(new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000)), store: "Supermercado X", amount: 187.50, items: 15 },
-            { id: 2, date: formatDate(new Date(today.getTime() - 14 * 24 * 60 * 60 * 1000)), store: "Hortifruti Y", amount: 65.30, items: 8 },
-            { id: 3, date: formatDate(new Date(today.getTime() - 21 * 24 * 60 * 60 * 1000)), store: "Açougue Z", amount: 89.90, items: 5 }
-        ];
-    }
-}
-
-// ============================================
+// ============================================================
 // EVENT LISTENERS
 // ============================================
 
@@ -351,7 +280,7 @@ function setupEventListeners() {
         if (!name) return;
         
         const quantity = prompt("Quantidade:", "1");
-        if (!quantity || isNaN(quantity)) return;
+        if (!quantity || isNaN(quantity) || parseFloat(quantity) <= 0) return;
         
         const unit = prompt("Unidade (kg, g, L, ml, un):", "un");
         if (!unit) return;
@@ -381,14 +310,17 @@ function setupEventListeners() {
         showToast('Inventário atualizado!', 'success');
     });
     
-    // Carregar promoções
-    document.getElementById('load-promotions')?.addEventListener('click', () => {
-        loadPromotions();
+    // Preços: sem fonte ligada, só ajuda/links oficiais
+    document.getElementById('refresh-promotions')?.addEventListener('click', displayPromotions);
+
+    // Preferência vegetariana (usada na geração do cardápio)
+    document.getElementById('pref-vegetarian')?.addEventListener('change', (e) => {
+        appData.preferences.vegetarian = e.target.checked;
+        saveDataToStorage();
     });
-    
-    document.getElementById('refresh-promotions')?.addEventListener('click', () => {
-        loadPromotions();
-    });
+
+    // Importar dados exportados (validado antes de substituir)
+    document.getElementById('import-data')?.addEventListener('change', importData);
     
     // Edição de cardápio
     document.getElementById('edit-meal-plan')?.addEventListener('click', () => {
@@ -421,7 +353,9 @@ function setupEventListeners() {
 
     // Orçamento semanal
     document.getElementById('weekly-budget').addEventListener('change', (e) => {
-        appData.weeklyBudget = parseFloat(e.target.value) || 250;
+        const value = parseFloat(e.target.value);
+        appData.weeklyBudget = Number.isFinite(value) && value >= 0 ? value : appData.weeklyBudget;
+        e.target.value = appData.weeklyBudget;
         saveDataToStorage();
         updateDashboard();
     });
@@ -433,6 +367,10 @@ function setupEventListeners() {
         
         showToast('Processando imagem com OCR...', 'success');
         try {
+            if (typeof Tesseract === 'undefined') {
+                showToast('OCR indisponível (biblioteca não carregou). Cole o texto da nota manualmente.', 'error');
+                return;
+            }
             const result = await Tesseract.recognize(file, 'por');
             const text = result.data.text;
             if (text && text.trim()) {
@@ -450,84 +388,16 @@ function setupEventListeners() {
     // Imprimir lista
     document.getElementById('print-list').addEventListener('click', printShoppingList);
     
-    // Otimizar preços
-    document.getElementById('optimize-prices')?.addEventListener('click', optimizeShoppingListPrices);
 }
 
-// ============================================
-// OTIMIZAÇÃO INTELIGENTE DE PREÇOS
-// ============================================
-
-function optimizeShoppingListPrices() {
-    let totalSavings = 0;
-    let optimizedCount = 0;
-    
-    appData.shoppingList.forEach(item => {
-        const bestPrice = findBestPrice(item.name);
-        if (bestPrice) {
-            // Calcular preço otimizado baseado na quantidade
-            const pricePerUnit = bestPrice.price / bestPrice.data.quantity;
-            const optimizedPrice = pricePerUnit * item.quantity;
-            
-            if (optimizedPrice < item.price) {
-                const savings = item.price - optimizedPrice;
-                totalSavings += savings;
-                if (!item.originalPrice) {
-                    item.originalPrice = item.price;
-                }
-                item.price = optimizedPrice;
-                item.suggestedStore = bestPrice.store;
-                optimizedCount++;
-            }
-        }
-    });
-    
-    if (optimizedCount > 0) {
-        updateShoppingList();
-        saveDataToStorage();
-        showToast(`Preços otimizados! ${optimizedCount} itens atualizados. Economia: ${formatCurrency(totalSavings)}`, 'success');
-    } else {
-        showToast('Todos os preços já estão otimizados!', 'success');
-    }
-}
-
+// Total da lista: soma dos preços que o utilizador escreveu (0 = por preencher).
+// Sem base de preços de supermercado, não há "economia possível" calculada.
 function updateShoppingTotal() {
-    let total = 0;
-    let checkedTotal = 0;
-    let possibleSavings = 0;
-    
-    appData.shoppingList.forEach(item => {
-        total += item.price;
-        if (item.checked) {
-            checkedTotal += item.price;
-        }
-        
-        // Calcular economia possível
-        const bestPrice = findBestPrice(item.name);
-        if (bestPrice) {
-            const pricePerUnit = bestPrice.price / bestPrice.data.quantity;
-            const bestPriceForQuantity = pricePerUnit * item.quantity;
-            if (bestPriceForQuantity < item.price) {
-                possibleSavings += (item.price - bestPriceForQuantity);
-            }
-        }
-    });
-    
+    const { total, unpriced } = window.PlanejadorUtils.shoppingTotals(appData.shoppingList);
     const shoppingTotal = document.getElementById('shopping-total');
     if (shoppingTotal) {
-        shoppingTotal.textContent = formatCurrency(total);
-    }
-    
-    // Atualizar informação de economia
-    const savingsInfo = document.getElementById('savings-info');
-    const possibleSavingsEl = document.getElementById('possible-savings');
-    if (savingsInfo && possibleSavingsEl) {
-        if (possibleSavings > 0) {
-            savingsInfo.style.display = 'block';
-            possibleSavingsEl.textContent = formatCurrency(possibleSavings);
-        } else {
-            savingsInfo.style.display = 'none';
-        }
+        shoppingTotal.textContent = formatCurrency(total)
+            + (unpriced > 0 ? ` (${unpriced} item(ns) sem preço)` : '');
     }
 }
 
@@ -599,11 +469,7 @@ function updateMealPlan() {
         mealPlanGrid.innerHTML = '';
         
         for (let i = 0; i < 3; i++) {
-            const day = days[i];
-            if (appData.mealPlan[day]) {
-                const dayCard = createDayCard(day, dayNames[i]);
-                mealPlanGrid.appendChild(dayCard);
-            }
+            mealPlanGrid.appendChild(createDayCard(days[i], dayNames[i]));
         }
     }
     
@@ -613,10 +479,7 @@ function updateMealPlan() {
         fullMealPlan.innerHTML = '';
         
         days.forEach((day, index) => {
-            if (appData.mealPlan[day]) {
-                const dayCard = createDayCard(day, dayNames[index]);
-                fullMealPlan.appendChild(dayCard);
-            }
+            fullMealPlan.appendChild(createDayCard(day, dayNames[index]));
         });
     }
 }
@@ -626,11 +489,11 @@ function createDayCard(day, dayName) {
     dayCard.className = 'day-card';
     
     let mealsHTML = '';
-    appData.mealPlan[day].forEach((meal, index) => {
+    (appData.mealPlan[day] || []).forEach((meal, index) => {
         mealsHTML += `
             <div class="meal-item">
-                <span class="meal-time">${meal.time}:</span>
-                <span class="meal-name">${meal.meal}</span>
+                <span class="meal-time">${escapeHTML(meal.time)}:</span>
+                <span class="meal-name">${escapeHTML(meal.meal)}</span>
                 <div class="item-actions" style="margin-left: 10px;">
                     <button onclick="editMeal('${day}', ${index})" style="background: none; border: none; color: var(--primary-color); cursor: pointer; padding: 5px;">
                         <i class="fas fa-edit"></i>
@@ -650,7 +513,7 @@ function createDayCard(day, dayName) {
                 <i class="fas fa-plus"></i> Adicionar
             </button>
         </div>
-        ${mealsHTML}
+        ${mealsHTML || '<p style="color: var(--text-light); font-size: 0.9rem;">Sem refeições planeadas.</p>'}
     `;
     
     return dayCard;
@@ -673,6 +536,9 @@ function updateShoppingList() {
     if (fullList) {
         fullList.innerHTML = '';
         
+        if (appData.shoppingList.length === 0) {
+            fullList.innerHTML = '<p style="text-align: center; color: var(--text-light); padding: 20px;">Lista vazia. Adicione itens ou gere a partir do cardápio.</p>';
+        }
         appData.shoppingList.forEach(item => {
             fullList.appendChild(createShoppingItem(item, false));
         });
@@ -695,13 +561,10 @@ function createShoppingItem(item, isPreview) {
     const li = document.createElement('li');
     li.className = 'shopping-item' + (item.checked ? ' checked' : '');
     
-    // Buscar melhor preço inteligente
-    const bestPrice = findBestPrice(item.name);
-    const hasBetterPrice = bestPrice && bestPrice.price < item.price;
     
     const actionsHTML = isPreview ? '' : `
         <div class="item-actions">
-            <button class="compare-price" data-name="${item.name}" title="Comparar Preços em Portugal">
+            <button class="compare-price" title="Ver preço nas lojas (Continente/Auchan)">
                 <i class="fas fa-search-dollar"></i>
             </button>
             <button class="edit-item" data-id="${item.id}">
@@ -717,14 +580,12 @@ function createShoppingItem(item, isPreview) {
         <input type="checkbox" class="item-checkbox" ${item.checked ? 'checked' : ''} data-id="${item.id}">
         <div class="item-info" style="flex: 1;">
             <div class="item-name" style="display: flex; align-items: center; gap: 8px;">
-                ${item.name}
-                ${hasBetterPrice ? `<span style="background-color: var(--success-color); color: white; padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; font-weight: 600;">💡 Melhor: ${formatCurrency(bestPrice.price)} em ${bestPrice.store}</span>` : ''}
+                ${escapeHTML(item.name)}
             </div>
             <div class="item-details">
-                <span>${item.quantity} ${item.unit}</span>
-                ${!isPreview ? `<span>Categoria: ${item.category}</span>` : ''}
-                <span style="${hasBetterPrice ? 'text-decoration: line-through; color: var(--text-light);' : ''}">${formatCurrency(item.price)}</span>
-                ${hasBetterPrice ? `<span style="color: var(--success-color); font-weight: 600; margin-left: 5px;">→ ${formatCurrency(bestPrice.price)}</span>` : ''}
+                <span>${escapeHTML(item.quantity)} ${escapeHTML(item.unit)}</span>
+                ${!isPreview ? `<span>Categoria: ${escapeHTML(item.category)}</span>` : ''}
+                <span>${item.price > 0 ? formatCurrency(item.price) : 'preço por preencher'}</span>
             </div>
         </div>
         ${actionsHTML}
@@ -758,7 +619,7 @@ function createShoppingItem(item, isPreview) {
         });
 
         li.querySelector('.compare-price').addEventListener('click', () => {
-            PriceTracker.comparePrices(item.name);
+            showStoreSearchLinks(item.name);
         });
     }
     
@@ -777,16 +638,16 @@ function updateShoppingByStore() {
         if (items.length > 0) {
             const div = document.createElement('div');
             div.innerHTML = `
-                <h4 style="margin-bottom: 15px; color: var(--primary-dark);">${category}</h4>
+                <h4 style="margin-bottom: 15px; color: var(--primary-dark);">${escapeHTML(category)}</h4>
                 <ul class="shopping-list">
                     ${items.map(item => `
                         <li class="shopping-item ${item.checked ? 'checked' : ''}">
                             <input type="checkbox" class="item-checkbox" ${item.checked ? 'checked' : ''} data-id="${item.id}">
                             <div class="item-info">
-                                <div class="item-name">${item.name}</div>
+                                <div class="item-name">${escapeHTML(item.name)}</div>
                                 <div class="item-details">
-                                    <span>${item.quantity} ${item.unit}</span>
-                                    <span>${formatCurrency(item.price)}</span>
+                                    <span>${escapeHTML(item.quantity)} ${escapeHTML(item.unit)}</span>
+                                    <span>${item.price > 0 ? formatCurrency(item.price) : 'sem preço'}</span>
                                 </div>
                             </div>
                         </li>
@@ -831,8 +692,8 @@ function updateExpenses() {
             
             div.innerHTML = `
                 <div>
-                    <div style="font-weight: 600;">${expense.store}</div>
-                    <div class="expense-date">${formattedDate} • ${expense.items} itens</div>
+                    <div style="font-weight: 600;">${escapeHTML(expense.store)}</div>
+                    <div class="expense-date">${formattedDate} • ${escapeHTML(expense.items)} itens</div>
                 </div>
                 <div class="expense-amount">${formatCurrency(expense.amount)}</div>
             `;
@@ -855,7 +716,7 @@ function updateExpenses() {
                 const date = new Date(expense.date);
                 div.innerHTML = `
                     <div>
-                        <div style="font-weight: 600;">${expense.store}</div>
+                        <div style="font-weight: 600;">${escapeHTML(expense.store)}</div>
                         <div class="expense-date">${date.toLocaleDateString('pt-BR')}</div>
                     </div>
                     <div class="expense-amount">${formatCurrency(expense.amount)}</div>
@@ -869,35 +730,20 @@ function updateExpenses() {
 }
 
 function updateExpenseSummary() {
-    const today = new Date();
-    const weekAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
-    
-    const weekExpenses = appData.expenses.filter(e => {
-        const expenseDate = new Date(e.date);
-        return expenseDate >= weekAgo;
-    });
-    
-    const weekTotal = weekExpenses.reduce((sum, e) => sum + e.amount, 0);
-    const average = appData.expenses.length > 0 
-        ? appData.expenses.reduce((sum, e) => sum + e.amount, 0) / appData.expenses.length 
-        : 0;
-    
-    const monthlySavings = (appData.weeklyBudget * 4) - (average * 4);
-    const maxSingleSaving = appData.expenses.length > 0
-        ? Math.max(...appData.expenses.map(e => appData.weeklyBudget - e.amount), 0)
-        : 0;
-    
-    document.getElementById('expense-week').textContent = formatCurrency(weekTotal);
-    document.getElementById('expense-average').textContent = formatCurrency(average);
-    document.getElementById('expense-monthly').textContent = formatCurrency(monthlySavings);
-    document.getElementById('expense-max').textContent = formatCurrency(maxSingleSaving);
+    const s = window.PlanejadorUtils.expenseSummary(appData.expenses);
+    document.getElementById('expense-week').textContent = formatCurrency(s.weekTotal);
+    document.getElementById('expense-average').textContent = formatCurrency(s.average);
+    document.getElementById('expense-monthly').textContent = formatCurrency(s.monthTotal);
+    document.getElementById('expense-max').textContent = formatCurrency(s.maxAmount);
 }
 
 function updateRecipes() {
     // Dashboard
     const recipeGrid = document.getElementById('dashboard-recipes');
-    if (recipeGrid && appData.recipes.length > 0) {
-        recipeGrid.innerHTML = '';
+    if (recipeGrid) {
+        recipeGrid.innerHTML = appData.recipes.length === 0
+            ? '<p style="text-align: center; color: var(--text-light); padding: 20px;">Ainda sem receitas. Pesquise na aba Receitas.</p>'
+            : '';
         
         const previewRecipes = appData.recipes.slice(0, 3);
         previewRecipes.forEach(recipe => {
@@ -910,17 +756,17 @@ function createRecipeCard(recipe) {
     const card = document.createElement('div');
     card.className = 'recipe-card';
     
-    const imgUrl = recipe.strMealThumb || recipe.image || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=500&q=80';
+    const rawImg = recipe.strMealThumb || recipe.image || '';
+    const imgUrl = window.PlanejadorUtils.isSafeHttpUrl(rawImg) ? rawImg : '';
     
     card.innerHTML = `
-        <div class="recipe-img" style="background-image: url('${imgUrl}');"></div>
+        <div class="recipe-img" style="background-image: url('${escapeHTML(imgUrl)}');"></div>
         <div class="recipe-info">
-            <div class="recipe-title">${recipe.strMeal || recipe.name}</div>
+            <div class="recipe-title">${escapeHTML(recipe.strMealTranslated || recipe.strMeal || recipe.title || recipe.name || 'Receita')}</div>
             <div class="recipe-meta">
-                <span><i class="fas fa-clock"></i> ${recipe.time || 'N/A'} min</span>
-                <span>${recipe.category || recipe.strCategory || 'Geral'}</span>
+                <span>${escapeHTML(recipe.category || recipe.strCategory || 'Geral')}</span>
             </div>
-            <button class="btn btn-outline" style="margin-top: 10px; width: 100%; font-size: 0.9rem;" onclick="showRecipeDetails('${recipe.idMeal || recipe.id}', '${recipe.source || 'themealdb'}')">
+            <button class="btn btn-outline" style="margin-top: 10px; width: 100%; font-size: 0.9rem;" onclick="showRecipeDetails('${escapeHTML(String(recipe.idMeal || recipe.id || ''))}', '${escapeHTML(recipe.source || 'themealdb')}')">
                 <i class="fas fa-eye"></i> Ver Detalhes
             </button>
         </div>
@@ -936,7 +782,7 @@ function updateDashboard() {
     
     const statSavings = document.getElementById('stat-savings');
     if (statSavings) {
-        statSavings.textContent = savings > 0 ? formatCurrency(savings) : formatCurrency(0);
+        statSavings.textContent = formatCurrency(savings);
     }
     
     const statBudget = document.getElementById('stat-budget');
@@ -964,8 +810,15 @@ function updateSettingsUI() {
     document.getElementById('settings-people').value = appData.peopleCount;
     document.getElementById('unit-preference').value = appData.settings.unitPreference;
     document.getElementById('notif-shopping').checked = appData.settings.notifications.shopping;
-    document.getElementById('notif-promotions').checked = appData.settings.notifications.promotions;
     document.getElementById('notif-recipes').checked = appData.settings.notifications.recipes;
+    const pref = document.getElementById('pref-vegetarian');
+    if (pref) pref.checked = Boolean(appData.preferences.vegetarian);
+    const weekly = document.getElementById('weekly-budget');
+    if (weekly) weekly.value = appData.weeklyBudget;
+    const keyInput = document.getElementById('spoonacular-key');
+    if (keyInput) keyInput.placeholder = getSpoonacularKey()
+        ? 'Chave guardada neste aparelho (escreva outra para substituir)'
+        : 'Opcional: a sua chave Spoonacular';
 }
 
 // ============================================
@@ -974,16 +827,11 @@ function updateSettingsUI() {
 
 async function fetchRandomRecipeByCategory(category) {
     try {
-        const response = await fetch(`${MEAL_DB_API}/filter.php?c=${category}`);
-        const data = await response.json();
+        const data = await fetchJson(`${MEAL_DB_API}/filter.php?c=${encodeURIComponent(category)}`);
         if (data.meals && data.meals.length > 0) {
-            const randomIndex = Math.floor(Math.random() * data.meals.length);
-            const mealId = data.meals[randomIndex].idMeal;
-            
-            // Buscar detalhes da receita
-            const detailResponse = await fetch(`${MEAL_DB_API}/lookup.php?i=${mealId}`);
-            const detailData = await detailResponse.json();
-            return detailData.meals[0];
+            const mealId = data.meals[Math.floor(Math.random() * data.meals.length)].idMeal;
+            const detailData = await fetchJson(`${MEAL_DB_API}/lookup.php?i=${encodeURIComponent(mealId)}`);
+            return detailData.meals?.[0] || null;
         }
     } catch (error) {
         console.error('Erro ao buscar receita:', error);
@@ -992,7 +840,7 @@ async function fetchRandomRecipeByCategory(category) {
 }
 
 async function generateMealPlan() {
-    showToast('Gerando cardápio baseado em receitas reais...', 'success');
+    showToast('A gerar cardápio a partir da TheMealDB (receitas em inglês, traduzidas quando possível)...', 'success');
     
     const budget = appData.weeklyBudget;
     const people = appData.peopleCount;
@@ -1013,16 +861,19 @@ async function generateMealPlan() {
         dinnerCategory = 'Seafood';
     }
     
+    const newPlan = {};
+    let fetched = 0;
     for (const day of days) {
-        appData.mealPlan[day] = [];
-        
-        // Café da manhã (simples por enquanto)
-        appData.mealPlan[day].push({ time: "Café", meal: "Café com pão e frutas" });
+        newPlan[day] = [];
+
+        // Sugestão fixa de pequeno-almoço (edite à vontade); almoço/jantar vêm da API
+        newPlan[day].push({ time: "Café", meal: "Café com pão e frutas (sugestão)" });
         
         // Almoço
         const lunch = await fetchRandomRecipeByCategory(lunchCategory);
         if (lunch) {
-            appData.mealPlan[day].push({ 
+            fetched += 1;
+            newPlan[day].push({
                 time: "Almoço", 
                 meal: await translateText(lunch.strMeal, 'en', 'pt'),
                 recipeId: lunch.idMeal,
@@ -1033,7 +884,8 @@ async function generateMealPlan() {
         // Jantar
         const dinner = await fetchRandomRecipeByCategory(dinnerCategory);
         if (dinner) {
-            appData.mealPlan[day].push({ 
+            fetched += 1;
+            newPlan[day].push({
                 time: "Jantar", 
                 meal: await translateText(dinner.strMeal, 'en', 'pt'),
                 recipeId: dinner.idMeal,
@@ -1042,9 +894,14 @@ async function generateMealPlan() {
         }
     }
     
+    if (fetched === 0) {
+        showToast('Não foi possível buscar receitas (sem rede ou API indisponível). Cardápio anterior mantido.', 'error');
+        return;
+    }
+    appData.mealPlan = newPlan;
     updateMealPlan();
     saveDataToStorage();
-    showToast(`Cardápio real gerado para ${people} pessoas!`, 'success');
+    showToast(`Cardápio gerado com ${fetched} receitas da TheMealDB para ${people} pessoas.`, 'success');
 }
 
 async function generateShoppingList() {
@@ -1063,9 +920,13 @@ async function generateShoppingList() {
                 if (recipeDetailsCache.has(meal.recipeId)) {
                     recipe = recipeDetailsCache.get(meal.recipeId);
                 } else {
-                    const response = await fetch(`${MEAL_DB_API}/lookup.php?i=${meal.recipeId}`);
-                    const data = await response.json();
-                    recipe = data.meals[0];
+                    try {
+                        const data = await fetchJson(`${MEAL_DB_API}/lookup.php?i=${encodeURIComponent(meal.recipeId)}`);
+                        recipe = data.meals?.[0] || null;
+                    } catch (e) {
+                        console.error('Erro ao buscar ingredientes:', e);
+                        recipe = null;
+                    }
                     recipeDetailsCache.set(meal.recipeId, recipe);
                 }
                 
@@ -1099,30 +960,26 @@ async function generateShoppingList() {
         }
     }
     
-    // Adicionar itens básicos se a lista estiver vazia ou como complemento
     if (ingredientsMap.size === 0) {
-        ingredientsMap.set("arroz", { name: "Arroz", quantity: 1, unit: "kg", category: "Mercado", count: 1 });
-        ingredientsMap.set("feijão", { name: "Feijão", quantity: 1, unit: "kg", category: "Mercado", count: 1 });
+        showToast('Sem ingredientes para gerar a lista: planeie refeições com receitas da TheMealDB primeiro. Lista atual mantida.', 'error');
+        return;
     }
-    
-    appData.shoppingList = Array.from(ingredientsMap.values()).map((item, index) => {
-        const bestPrice = findBestPrice(item.name);
-        const basePrice = bestPrice ? bestPrice.price : 5.00;
-        
-        return {
-            id: index + 1,
-            name: item.name,
-            quantity: item.count,
-            unit: item.unit,
-            category: item.category,
-            price: basePrice * item.count,
-            checked: false
-        };
-    });
-    
+
+    // Quantidade = nº de receitas onde o ingrediente aparece (não é peso/medida);
+    // preço fica 0 = por preencher pelo utilizador. Nada é estimado pela app.
+    appData.shoppingList = Array.from(ingredientsMap.values()).map((item, index) => ({
+        id: index + 1,
+        name: item.name,
+        quantity: item.count,
+        unit: item.unit,
+        category: item.category,
+        price: 0,
+        checked: false
+    }));
+
     updateShoppingList();
     saveDataToStorage();
-    showToast(`Lista de compras inteligente gerada: ${appData.shoppingList.length} itens!`, 'success');
+    showToast(`Lista gerada: ${appData.shoppingList.length} ingredientes (quantidade = nº de receitas; preços por preencher).`, 'success');
 }
 
 function updateShoppingListForPeople() {
@@ -1154,8 +1011,8 @@ function addManualItem() {
     const category = document.getElementById('item-category').value;
     const price = parseFloat(document.getElementById('item-price').value) || 0;
     
-    if (!name || !quantity || quantity <= 0) {
-        showToast('Por favor, preencha pelo menos o nome e a quantidade do item.', 'error');
+    if (!name || !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(price) || price < 0) {
+        showToast('Preencha nome, quantidade maior que zero e preço válido (0 = por preencher).', 'error');
         return;
     }
     
@@ -1196,12 +1053,12 @@ function editShoppingItem(id) {
     if (newName === null) return;
     
     const newQuantity = prompt("Nova quantidade:", item.quantity);
-    if (newQuantity === null || isNaN(newQuantity)) return;
-    
+    if (newQuantity === null || isNaN(newQuantity) || parseFloat(newQuantity) <= 0) return;
+
     const newPrice = prompt("Novo preço estimado (€):", item.price);
-    if (newPrice === null || isNaN(newPrice)) return;
-    
-    item.name = newName;
+    if (newPrice === null || isNaN(newPrice) || parseFloat(newPrice) < 0) return;
+
+    item.name = newName.trim() || item.name;
     item.quantity = parseFloat(newQuantity);
     item.price = parseFloat(newPrice);
     
@@ -1234,6 +1091,10 @@ async function startCamera() {
         const startBtn = document.getElementById('start-camera');
         const captureBtn = document.getElementById('capture-photo');
         
+        if (!navigator.mediaDevices?.getUserMedia) {
+            showToast('Câmera não suportada neste navegador/contexto (precisa de HTTPS). Carregue uma imagem ou cole o texto.', 'error');
+            return;
+        }
         const stream = await navigator.mediaDevices.getUserMedia({ 
             video: { 
                 facingMode: 'environment' // Câmera traseira em dispositivos móveis
@@ -1263,8 +1124,13 @@ async function capturePhoto() {
     canvas.height = video.videoHeight;
     context.drawImage(video, 0, 0);
     
-    showToast('Foto capturada! Processando OCR...', 'success');
-    
+    if (typeof Tesseract === 'undefined') {
+        showToast('OCR indisponível (biblioteca não carregou). Cole o texto da nota manualmente.', 'error');
+        stopCamera();
+        return;
+    }
+    showToast('Foto capturada! A processar OCR (precisão variável; confira os itens)...', 'success');
+
     try {
         const result = await Tesseract.recognize(canvas.toDataURL('image/png'), 'por', {
             logger: m => console.log(m)
@@ -1306,55 +1172,22 @@ function stopCamera() {
 }
 
 function processReceiptText(text) {
-    const lines = text.split('\n').filter(line => line.trim().length > 3);
-    const items = [];
-    
-    // Expressão regular melhorada para capturar Nome e Preço (formato: Nome ... € 0,00 ou Nome 0,00)
-    const priceRegex = /(.*?)\s*[€$R]?\s*(\d+[.,]\d{2})/;
-    
-    lines.forEach(line => {
-        const match = line.match(priceRegex);
-        if (match) {
-            let name = match[1].trim()
-                .replace(/^[.*\- ]+/, '') // Limpar prefixos
-                .substring(0, 30); // Limitar tamanho do nome
-            
-            const price = parseFloat(match[2].replace(',', '.'));
-            
-            if (name.length > 2 && price > 0) {
-                items.push({ name, price });
-            }
-        }
-    });
-    
+    const items = window.PlanejadorUtils.parseReceiptText(text);
     if (items.length > 0) {
-        // Converter para o formato esperado pelo processReceiptItems
-        const receiptItems = items.map(item => `${item.name} 1un - € ${item.price.toFixed(2)}`);
-        processReceiptItems(receiptItems);
+        processReceiptItems(items.map(item => `${item.name} 1un - € ${item.price.toFixed(2)}`));
     } else {
-        showToast('Nenhum item com preço identificado. Tente novamente ou insira manualmente.', 'warning');
+        showToast('Nenhum item com preço identificado. Confira o texto ou insira manualmente.', 'warning');
     }
 }
 
+// Só processa o texto que o utilizador colou; sem nota de exemplo inventada.
 function simulateReceiptScan() {
     const manualText = document.getElementById('manual-receipt').value.trim();
-    if (manualText) {
-        processReceiptText(manualText);
-    } else {
-        // Dados de exemplo realistas para o "Efeito Uau"
-        const items = `
-ARROZ INTEGRAL 1KG € 2,49
-FEIJAO PRETO 1KG € 1,89
-PEITO DE FRANGO € 5,90
-LEITE MEIO GORDO € 0,85
-OVOS CLASSE L 12UN € 2,15
-TOMATE RAMA KG € 1,99
-CEBOLA SACO 2KG € 1,45
-MACARRAO ESPAGUETE € 0,95
-PAO DE FORMA € 1,20
-IOGURTE NATURAL € 1,50`.trim();
-        processReceiptText(items);
+    if (!manualText) {
+        showToast('Cole primeiro os itens da nota (um por linha, com preço), ou carregue uma imagem para OCR.', 'warning');
+        return;
     }
+    processReceiptText(manualText);
 }
 
 function processReceiptItems(receiptItems) {
@@ -1446,7 +1279,7 @@ function addExpense() {
     if (!store) return;
     
     const amount = prompt("Valor total (€):");
-    if (!amount || isNaN(amount)) return;
+    if (!amount || isNaN(amount) || parseFloat(amount) <= 0) return;
     
     const newId = appData.expenses.length > 0 
         ? Math.max(...appData.expenses.map(e => e.id)) + 1 
@@ -1478,9 +1311,9 @@ function updateCharts() {
 
 function updateCategoryChart() {
     const ctx = document.getElementById('category-chart');
-    if (!ctx) return;
+    if (!ctx || typeof Chart === 'undefined') return;
     
-    // Agrupar despesas por categoria (simulado - você pode melhorar isso)
+    // Soma dos preços da lista atual por categoria (não são despesas registadas)
     const categories = {};
     appData.shoppingList.forEach(item => {
         if (!categories[item.category]) {
@@ -1525,7 +1358,7 @@ function updateCategoryChart() {
 
 function updateTrendChart() {
     const ctx = document.getElementById('trend-chart');
-    if (!ctx) return;
+    if (!ctx || typeof Chart === 'undefined') return;
     
     // Agrupar despesas por semana
     const weeklyData = {};
@@ -1586,18 +1419,20 @@ async function translateText(text, fromLang = 'pt', toLang = 'en') {
         return foodTranslationDict[lowerText];
     }
     
-    // Tentar tradução via API
+    // Textos longos não cabem num GET da MyMemory: mantém o original.
+    if (text.length > 450) return text;
     try {
-        const response = await fetch(`${TRANSLATE_API}?q=${encodeURIComponent(text)}&langpair=${fromLang}|${toLang}`);
-        const data = await response.json();
-        if (data.responseData && data.responseData.translatedText) {
-            return data.responseData.translatedText;
+        const data = await fetchJson(
+            `${TRANSLATE_API}?q=${encodeURIComponent(text)}&langpair=${fromLang}|${toLang}`, 8000);
+        const translated = data.responseData?.translatedText;
+        if (translated && !/QUERY LENGTH LIMIT|INVALID|MYMEMORY WARNING/i.test(translated)) {
+            return translated;
         }
     } catch (error) {
         console.error('Erro na tradução:', error);
     }
-    
-    return text; // Retornar original se falhar
+
+    return text; // original se a tradução falhar (declarado na UI como EN)
 }
 
 async function translateRecipeToPortuguese(recipe) {
@@ -1675,8 +1510,7 @@ async function searchRecipesOnline() {
             
             // Buscar no TheMealDB (inglês)
             try {
-                const mealDbResponse = await fetch(`${MEAL_DB_API}/search.php?s=${encodeURIComponent(englishTerm)}`);
-                const mealDbData = await mealDbResponse.json();
+                const mealDbData = await fetchJson(`${MEAL_DB_API}/search.php?s=${encodeURIComponent(englishTerm)}`);
                 if (mealDbData.meals) {
                     mealDbRecipes = mealDbData.meals.map(meal => ({ ...meal, source: 'themealdb', language: 'en' }));
                 }
@@ -1686,15 +1520,14 @@ async function searchRecipesOnline() {
             
             // Buscar no Spoonacular (português)
             try {
-                const spoonacularResponse = await fetch(
-                    `${SPOONACULAR_API}/recipes/complexSearch?query=${encodeURIComponent(searchTerm)}&number=10&language=pt&apiKey=${SPOONACULAR_API_KEY}`
+                if (!getSpoonacularKey()) throw new Error('Spoonacular opcional sem chave do utilizador');
+                const spoonacularData = await fetchJson(
+                    `${SPOONACULAR_API}/recipes/complexSearch?query=${encodeURIComponent(searchTerm)}&number=10&language=pt&apiKey=${encodeURIComponent(getSpoonacularKey())}`
                 );
-                const spoonacularData = await spoonacularResponse.json();
                 if (spoonacularData.results) {
                     // Buscar detalhes de cada receita
                     const detailsPromises = spoonacularData.results.map(recipe => 
-                        fetch(`${SPOONACULAR_API}/recipes/${recipe.id}/information?language=pt&apiKey=${SPOONACULAR_API_KEY}`)
-                            .then(r => r.json())
+                        fetchJson(`${SPOONACULAR_API}/recipes/${encodeURIComponent(recipe.id)}/information?language=pt&apiKey=${encodeURIComponent(getSpoonacularKey())}`)
                             .catch(() => null)
                     );
                     const details = await Promise.all(detailsPromises);
@@ -1706,14 +1539,13 @@ async function searchRecipesOnline() {
         } else if (category) {
             // Buscar por categoria no TheMealDB
             try {
-                const mealDbResponse = await fetch(`${MEAL_DB_API}/filter.php?c=${encodeURIComponent(category)}`);
-                const mealDbData = await mealDbResponse.json();
+                const mealDbData = await fetchJson(`${MEAL_DB_API}/filter.php?c=${encodeURIComponent(category)}`);
                 if (mealDbData.meals) {
-                    const detailsPromises = mealDbData.meals.slice(0, 6).map(meal => 
-                        fetch(`${MEAL_DB_API}/lookup.php?i=${meal.idMeal}`).then(r => r.json())
+                    const detailsPromises = mealDbData.meals.slice(0, 6).map(meal =>
+                        fetchJson(`${MEAL_DB_API}/lookup.php?i=${encodeURIComponent(meal.idMeal)}`).catch(() => null)
                     );
                     const details = await Promise.all(detailsPromises);
-                    mealDbRecipes = details.map(d => ({ ...d.meals[0], source: 'themealdb' })).filter(Boolean);
+                    mealDbRecipes = details.filter(d => d?.meals?.[0]).map(d => ({ ...d.meals[0], source: 'themealdb' }));
                 }
             } catch (e) {
                 console.error('Erro ao buscar no TheMealDB:', e);
@@ -1721,14 +1553,13 @@ async function searchRecipesOnline() {
             
             // Buscar no Spoonacular por tipo de prato
             try {
-                const spoonacularResponse = await fetch(
-                    `${SPOONACULAR_API}/recipes/complexSearch?type=${encodeURIComponent(category)}&number=6&language=pt&apiKey=${SPOONACULAR_API_KEY}`
+                if (!getSpoonacularKey()) throw new Error('Spoonacular opcional sem chave do utilizador');
+                const spoonacularData = await fetchJson(
+                    `${SPOONACULAR_API}/recipes/complexSearch?type=${encodeURIComponent(category)}&number=6&language=pt&apiKey=${encodeURIComponent(getSpoonacularKey())}`
                 );
-                const spoonacularData = await spoonacularResponse.json();
                 if (spoonacularData.results) {
                     const detailsPromises = spoonacularData.results.map(recipe => 
-                        fetch(`${SPOONACULAR_API}/recipes/${recipe.id}/information?language=pt&apiKey=${SPOONACULAR_API_KEY}`)
-                            .then(r => r.json())
+                        fetchJson(`${SPOONACULAR_API}/recipes/${encodeURIComponent(recipe.id)}/information?language=pt&apiKey=${encodeURIComponent(getSpoonacularKey())}`)
                             .catch(() => null)
                     );
                     const details = await Promise.all(detailsPromises);
@@ -1740,20 +1571,20 @@ async function searchRecipesOnline() {
         } else {
             // Buscar receitas aleatórias em ambas as APIs
             try {
-                const randomPromises = Array.from({ length: 6 }, () => 
-                    fetch(`${MEAL_DB_API}/random.php`).then(r => r.json())
+                const randomPromises = Array.from({ length: 6 }, () =>
+                    fetchJson(`${MEAL_DB_API}/random.php`).catch(() => null)
                 );
                 const randomData = await Promise.all(randomPromises);
-                mealDbRecipes = randomData.map(d => ({ ...d.meals[0], source: 'themealdb', language: 'en' })).filter(Boolean);
+                mealDbRecipes = randomData.filter(d => d?.meals?.[0]).map(d => ({ ...d.meals[0], source: 'themealdb', language: 'en' }));
             } catch (e) {
                 console.error('Erro ao buscar no TheMealDB:', e);
             }
             
             try {
-                const spoonacularResponse = await fetch(
-                    `${SPOONACULAR_API}/recipes/random?number=6&language=pt&apiKey=${SPOONACULAR_API_KEY}`
+                if (!getSpoonacularKey()) throw new Error('Spoonacular opcional sem chave do utilizador');
+                const spoonacularData = await fetchJson(
+                    `${SPOONACULAR_API}/recipes/random?number=6&language=pt&apiKey=${encodeURIComponent(getSpoonacularKey())}`
                 );
-                const spoonacularData = await spoonacularResponse.json();
                 if (spoonacularData.recipes) {
                     spoonacularRecipes = spoonacularData.recipes.map(recipe => ({ ...recipe, source: 'spoonacular' }));
                 }
@@ -1766,7 +1597,7 @@ async function searchRecipesOnline() {
         recipes = [...mealDbRecipes, ...spoonacularRecipes];
         
         if (recipes.length === 0) {
-            library.innerHTML = '<p style="text-align: center; padding: 40px; color: var(--text-light);">Nenhuma receita encontrada.</p>';
+            library.innerHTML = '<p style="text-align: center; padding: 40px; color: var(--text-light);">Nenhuma receita encontrada (ou APIs indisponíveis/sem rede). A Spoonacular só é consultada se guardar a sua chave nas Configurações.</p>';
         } else {
             // Traduzir receitas em inglês para português
             const translationPromises = recipes.map(async (recipe) => {
@@ -1803,14 +1634,14 @@ function createRecipeCardFromAPI(recipe) {
     let imgUrl, title, category, recipeId, source, language;
     
     if (recipe.source === 'spoonacular') {
-        imgUrl = recipe.image || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=500&q=80';
+        imgUrl = window.PlanejadorUtils.isSafeHttpUrl(recipe.image) ? recipe.image : '';
         title = recipe.title || recipe.name;
         category = recipe.dishTypes?.[0] || recipe.cuisines?.[0] || 'Geral';
         recipeId = recipe.id;
         source = 'spoonacular';
         language = recipe.language || 'pt';
     } else {
-        imgUrl = recipe.strMealThumb || recipe.image || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=500&q=80';
+        imgUrl = window.PlanejadorUtils.isSafeHttpUrl(recipe.strMealThumb || recipe.image) ? (recipe.strMealThumb || recipe.image) : '';
         title = recipe.strMealTranslated || recipe.strMeal || recipe.name;
         category = recipe.strCategoryTranslated || recipe.strCategory || 'Geral';
         recipeId = recipe.idMeal || recipe.id;
@@ -1844,8 +1675,11 @@ async function showRecipeDetails(recipeId, source = 'themealdb') {
         let recipe, ingredients = [], instructions = '', image = '', title = '', category = '';
         
         if (source === 'spoonacular') {
-            const response = await fetch(`${SPOONACULAR_API}/recipes/${recipeId}/information?language=pt&apiKey=${SPOONACULAR_API_KEY}`);
-            recipe = await response.json();
+            if (!getSpoonacularKey()) {
+                showToast('Guarde a sua chave Spoonacular nas Configurações para ver esta receita.', 'warning');
+                return;
+            }
+            recipe = await fetchJson(`${SPOONACULAR_API}/recipes/${encodeURIComponent(recipeId)}/information?language=pt&apiKey=${encodeURIComponent(getSpoonacularKey())}`);
             
             title = recipe.title || recipe.name;
             image = recipe.image || '';
@@ -1858,8 +1692,7 @@ async function showRecipeDetails(recipeId, source = 'themealdb') {
                 );
             }
         } else {
-            const response = await fetch(`${MEAL_DB_API}/lookup.php?i=${recipeId}`);
-            const data = await response.json();
+            const data = await fetchJson(`${MEAL_DB_API}/lookup.php?i=${encodeURIComponent(recipeId)}`);
             
             if (!data.meals || data.meals.length === 0) {
                 showToast('Receita não encontrada', 'error');
@@ -1884,39 +1717,39 @@ async function showRecipeDetails(recipeId, source = 'themealdb') {
             }
         }
         
-        modalTitle.innerHTML = `<i class="fas fa-book"></i> ${title}`;
+        modalTitle.innerHTML = `<i class="fas fa-book"></i> ${escapeHTML(title)}`;
         modalBody.innerHTML = `
             <div style="text-align: center; margin-bottom: 20px;">
-                <img src="${image}" alt="${title}" style="max-width: 100%; border-radius: var(--radius);">
+                ${window.PlanejadorUtils.isSafeHttpUrl(image) ? `<img src="${escapeHTML(image)}" alt="${escapeHTML(title)}" style="max-width: 100%; border-radius: var(--radius);">` : ''}
             </div>
             <div style="margin-bottom: 20px;">
                 <h4 style="color: var(--primary-dark); margin-bottom: 10px;"><i class="fas fa-info-circle"></i> Informações</h4>
-                <p><strong>Categoria:</strong> ${category}</p>
-                ${source === 'spoonacular' && recipe.readyInMinutes ? `<p><strong>Tempo de preparo:</strong> ${recipe.readyInMinutes} minutos</p>` : ''}
-                ${source === 'spoonacular' && recipe.servings ? `<p><strong>Porções:</strong> ${recipe.servings}</p>` : ''}
-                ${source === 'themealdb' && recipe.strArea ? `<p><strong>Origem:</strong> ${recipe.strArea}</p>` : ''}
-                ${source === 'themealdb' && recipe.strTags ? `<p><strong>Tags:</strong> ${recipe.strTags}</p>` : ''}
+                <p><strong>Categoria:</strong> ${escapeHTML(category)}</p>
+                ${source === 'spoonacular' && recipe.readyInMinutes ? `<p><strong>Tempo de preparo:</strong> ${escapeHTML(recipe.readyInMinutes)} minutos</p>` : ''}
+                ${source === 'spoonacular' && recipe.servings ? `<p><strong>Porções:</strong> ${escapeHTML(recipe.servings)}</p>` : ''}
+                ${source === 'themealdb' && recipe.strArea ? `<p><strong>Origem:</strong> ${escapeHTML(recipe.strArea)}</p>` : ''}
+                ${source === 'themealdb' && recipe.strTags ? `<p><strong>Tags:</strong> ${escapeHTML(recipe.strTags)}</p>` : ''}
             </div>
             <div style="margin-bottom: 20px;">
                 <h4 style="color: var(--primary-dark); margin-bottom: 10px;"><i class="fas fa-list"></i> Ingredientes</h4>
                 <ul style="list-style: none; padding: 0;">
-                    ${ingredients.map(ing => `<li style="padding: 5px 0; border-bottom: 1px dashed var(--border-color);">${ing}</li>`).join('')}
+                    ${ingredients.map(ing => `<li style="padding: 5px 0; border-bottom: 1px dashed var(--border-color);">${escapeHTML(ing)}</li>`).join('')}
                 </ul>
             </div>
             <div>
                 <h4 style="color: var(--primary-dark); margin-bottom: 10px;"><i class="fas fa-book-open"></i> Instruções</h4>
-                <p style="white-space: pre-line; line-height: 1.8;">${instructions}</p>
+                <p style="white-space: pre-line; line-height: 1.8;">${escapeHTML(instructions)}</p>
             </div>
-            ${source === 'themealdb' && recipe.strYoutube ? `
+            ${source === 'themealdb' && window.PlanejadorUtils.isSafeHttpUrl(recipe.strYoutube) ? `
                 <div style="margin-top: 20px; text-align: center;">
-                    <a href="${recipe.strYoutube}" target="_blank" class="btn btn-primary">
+                    <a href="${escapeHTML(recipe.strYoutube)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
                         <i class="fab fa-youtube"></i> Ver no YouTube
                     </a>
                 </div>
             ` : ''}
-            ${source === 'spoonacular' && recipe.sourceUrl ? `
+            ${source === 'spoonacular' && window.PlanejadorUtils.isSafeHttpUrl(recipe.sourceUrl) ? `
                 <div style="margin-top: 20px; text-align: center;">
-                    <a href="${recipe.sourceUrl}" target="_blank" class="btn btn-primary">
+                    <a href="${escapeHTML(recipe.sourceUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
                         <i class="fas fa-external-link-alt"></i> Ver Receita Original
                     </a>
                 </div>
@@ -2002,10 +1835,10 @@ function updateInventory() {
         div.className = 'shopping-item';
         div.innerHTML = `
             <div class="item-info" style="flex: 1;">
-                <div class="item-name">${item.name}</div>
+                <div class="item-name">${escapeHTML(item.name)}</div>
                 <div class="item-details">
-                    <span>${item.quantity} ${item.unit}</span>
-                    <span>Categoria: ${item.category}</span>
+                    <span>${escapeHTML(item.quantity)} ${escapeHTML(item.unit)}</span>
+                    <span>Categoria: ${escapeHTML(item.category)}</span>
                     <span>Adicionado em: ${new Date(item.addedDate).toLocaleDateString('pt-PT')}</span>
                 </div>
             </div>
@@ -2057,8 +1890,8 @@ function editInventoryItem(id) {
     if (!item) return;
     
     const newQuantity = prompt("Nova quantidade:", item.quantity);
-    if (newQuantity === null || isNaN(newQuantity)) return;
-    
+    if (newQuantity === null || isNaN(newQuantity) || parseFloat(newQuantity) <= 0) return;
+
     item.quantity = parseFloat(newQuantity);
     updateInventory();
     saveDataToStorage();
@@ -2074,500 +1907,60 @@ function deleteInventoryItem(id) {
     }
 }
 
-// ============================================
-// PROMOÇÕES DE SUPERMERCADOS - SISTEMA INTELIGENTE
-// ============================================
+// ============================================================
+// PREÇOS NAS LOJAS (sem fonte ligada: links oficiais, sem scraping)
+// ============================================================
 
-// Base de dados de produtos com preços reais e categorias
-const productDatabase = {
-    'Azeite': {
-        category: 'Mercado',
-        unit: 'L',
-        stores: {
-            'Aldi': { price: 6.19, quantity: 0.75, unit: 'L', isPromotion: true, originalPrice: 7.50 },
-            'Intermarché': { price: 7.64, quantity: 0.75, unit: 'L', isPromotion: true, originalPrice: 8.99 },
-            'Auchan': { price: 6.99, quantity: 0.75, unit: 'L', isPromotion: false },
-            'Mercado de Azambuja': { price: 7.20, quantity: 0.75, unit: 'L', isPromotion: false }
-        }
-    },
-    'Arroz': {
-        category: 'Mercado',
-        unit: 'kg',
-        stores: {
-            'Aldi': { price: 1.19, quantity: 1, unit: 'kg', isPromotion: true, originalPrice: 1.49 },
-            'Intermarché': { price: 1.29, quantity: 1, unit: 'kg', isPromotion: false },
-            'Auchan': { price: 1.15, quantity: 1, unit: 'kg', isPromotion: true, originalPrice: 1.35 },
-            'Mercado de Azambuja': { price: 1.39, quantity: 1, unit: 'kg', isPromotion: false }
-        }
-    },
-    'Feijão': {
-        category: 'Mercado',
-        unit: 'kg',
-        stores: {
-            'Aldi': { price: 1.89, quantity: 1, unit: 'kg', isPromotion: false },
-            'Intermarché': { price: 1.79, quantity: 1, unit: 'kg', isPromotion: true, originalPrice: 2.09 },
-            'Auchan': { price: 1.95, quantity: 1, unit: 'kg', isPromotion: false },
-            'Mercado de Azambuja': { price: 1.99, quantity: 1, unit: 'kg', isPromotion: false }
-        }
-    },
-    'Leite': {
-        category: 'Laticínios',
-        unit: 'L',
-        stores: {
-            'Aldi': { price: 0.65, quantity: 1, unit: 'L', isPromotion: false },
-            'Intermarché': { price: 0.69, quantity: 1, unit: 'L', isPromotion: true, originalPrice: 0.79 },
-            'Auchan': { price: 0.62, quantity: 1, unit: 'L', isPromotion: true, originalPrice: 0.72 },
-            'Mercado de Azambuja': { price: 0.75, quantity: 1, unit: 'L', isPromotion: false }
-        }
-    },
-    'Ovos': {
-        category: 'Mercado',
-        unit: 'un',
-        stores: {
-            'Aldi': { price: 2.19, quantity: 12, unit: 'un', isPromotion: true, originalPrice: 2.49 },
-            'Intermarché': { price: 2.39, quantity: 12, unit: 'un', isPromotion: false },
-            'Auchan': { price: 2.15, quantity: 12, unit: 'un', isPromotion: false },
-            'Mercado de Azambuja': { price: 2.49, quantity: 12, unit: 'un', isPromotion: false }
-        }
-    },
-    'Frango': {
-        category: 'Açougue',
-        unit: 'kg',
-        stores: {
-            'Aldi': { price: 4.99, quantity: 1, unit: 'kg', isPromotion: true, originalPrice: 5.99 },
-            'Intermarché': { price: 5.49, quantity: 1, unit: 'kg', isPromotion: false },
-            'Auchan': { price: 4.79, quantity: 1, unit: 'kg', isPromotion: true, originalPrice: 5.49 },
-            'Mercado de Azambuja': { price: 5.99, quantity: 1, unit: 'kg', isPromotion: false }
-        }
-    },
-    'Tomate': {
-        category: 'Hortifruti',
-        unit: 'kg',
-        stores: {
-            'Aldi': { price: 1.99, quantity: 1, unit: 'kg', isPromotion: false },
-            'Intermarché': { price: 1.89, quantity: 1, unit: 'kg', isPromotion: true, originalPrice: 2.19 },
-            'Auchan': { price: 1.79, quantity: 1, unit: 'kg', isPromotion: false },
-            'Mercado de Azambuja': { price: 2.29, quantity: 1, unit: 'kg', isPromotion: false }
-        }
-    },
-    'Banana': {
-        category: 'Hortifruti',
-        unit: 'kg',
-        stores: {
-            'Aldi': { price: 1.29, quantity: 1, unit: 'kg', isPromotion: false },
-            'Intermarché': { price: 1.19, quantity: 1, unit: 'kg', isPromotion: true, originalPrice: 1.49 },
-            'Auchan': { price: 1.15, quantity: 1, unit: 'kg', isPromotion: false },
-            'Mercado de Azambuja': { price: 1.39, quantity: 1, unit: 'kg', isPromotion: false }
-        }
-    }
-};
-
-function findBestPrice(productName) {
-    const product = productDatabase[productName];
-    if (!product) return null;
-    
-    let bestPrice = Infinity;
-    let bestStore = null;
-    let bestData = null;
-    
-    Object.entries(product.stores).forEach(([store, data]) => {
-        if (data.price < bestPrice) {
-            bestPrice = data.price;
-            bestStore = store;
-            bestData = data;
-        }
-    });
-    
-    return {
-        product: productName,
-        store: bestStore,
-        price: bestPrice,
-        data: bestData,
-        category: product.category
-    };
-}
-
-function comparePricesByCategory(category) {
-    const categoryProducts = Object.entries(productDatabase)
-        .filter(([name, data]) => data.category === category)
-        .map(([name, data]) => {
-            const best = findBestPrice(name);
-            return {
-                product: name,
-                bestPrice: best,
-                allPrices: Object.entries(data.stores).map(([store, storeData]) => ({
-                    store,
-                    price: storeData.price,
-                    isPromotion: storeData.isPromotion,
-                    originalPrice: storeData.originalPrice
-                }))
-            };
-        });
-    
-    return categoryProducts;
-}
-
-// ============================================
-// RASTREADOR DE PREÇOS - PORTUGAL
-// ============================================
-
-const PriceTracker = {
-    async searchInContinente(query) {
-        try {
-            // Continente tem um endpoint que retorna JSON de pesquisa
-            const url = `${CORS_PROXY}${encodeURIComponent(SUPERMARKETS.CONTINENTE.searchUrl + query + SUPERMARKETS.CONTINENTE.jsonSuffix)}`;
-            const response = await fetch(url);
-            const data = await response.json();
-            
-            if (data.products && data.products.length > 0) {
-                return data.products.slice(0, 3).map(p => ({
-                    store: 'Continente',
-                    name: p.name,
-                    price: parseFloat(p.price.replace('€', '').replace(',', '.')),
-                    image: p.image,
-                    link: p.link,
-                    isPromotion: p.isPromotion || false
-                }));
-            }
-        } catch (e) {
-            console.warn('Erro ao buscar no Continente:', e);
-        }
-        return [];
-    },
-
-    async searchInAuchan(query) {
-        try {
-            // Auchan é mais complexo, aqui simulamos o parsing ou usamos um fallback inteligente
-            // Em uma implementação real, usaríamos um seletor de DOM via proxy se o JSON falhar
-            const url = `${CORS_PROXY}${encodeURIComponent(SUPERMARKETS.AUCHAN.searchUrl + query)}`;
-            const response = await fetch(url);
-            const html = await response.text();
-            
-            // Parsing simples do HTML retornado pelo proxy (demonstração técnica)
-            const parser = new DOMParser();
-            const doc = parser.parseFromString(html, 'text/html');
-            const products = doc.querySelectorAll('.auc-product-tile'); // Seletor genérico
-            
-            const results = [];
-            products.forEach((p, i) => {
-                if (i < 3) {
-                    const name = p.querySelector('.auc-product-tile__name')?.textContent.trim();
-                    const priceText = p.querySelector('.auc-price__value')?.textContent.trim();
-                    if (name && priceText) {
-                        results.push({
-                            store: 'Auchan',
-                            name: name,
-                            price: parseFloat(priceText.replace('€', '').replace(',', '.')),
-                            isPromotion: !!p.querySelector('.auc-promo-badge')
-                        });
-                    }
-                }
-            });
-            return results;
-        } catch (e) {
-            console.warn('Erro ao buscar no Auchan:', e);
-        }
-        return [];
-    },
-
-    async comparePrices(productName) {
-        showToast(`Buscando preços para "${productName}" em Portugal...`, 'success');
-        
-        const results = await Promise.all([
-            this.searchInContinente(productName),
-            this.searchInAuchan(productName)
-        ]);
-        
-        const allResults = results.flat().sort((a, b) => a.price - b.price);
-        
-        if (allResults.length > 0) {
-            this.showComparisonResult(productName, allResults);
-        } else {
-            showToast('Nenhum resultado encontrado nos mercados selecionados.', 'warning');
-        }
-    },
-
-    showComparisonResult(productName, results) {
-        // Criar ou atualizar um modal de comparação
-        let modal = document.getElementById('comparison-modal');
-        if (!modal) {
-            modal = document.createElement('div');
-            modal.id = 'comparison-modal';
-            modal.className = 'modal';
-            modal.innerHTML = `
-                <div class="modal-content" style="max-width: 500px;">
-                    <div class="modal-header">
-                        <h3>Comparação de Preços: <span id="comp-product-name"></span></h3>
-                        <button class="close-modal">&times;</button>
-                    </div>
-                    <div class="modal-body">
-                        <div id="comparison-results-list" class="comparison-list">
-                            <!-- Resultados aparecerão aqui -->
-                        </div>
-                    </div>
+// Não há base de preços nem promoções nesta app: preços inventados ou
+// scraping via proxy público seriam enganadores e frágeis. O botão de cada
+// item abre a pesquisa oficial da loja para o utilizador conferir o preço
+// atual e escrevê-lo na lista.
+function showStoreSearchLinks(productName) {
+    let modal = document.getElementById('comparison-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'comparison-modal';
+        modal.className = 'modal';
+        modal.innerHTML = `
+            <div class="modal-content" style="max-width: 500px;">
+                <div class="modal-header">
+                    <h3>Ver preço na loja: <span id="comp-product-name"></span></h3>
+                    <button class="close-modal">&times;</button>
                 </div>
-            `;
-            document.body.appendChild(modal);
-            modal.querySelector('.close-modal').onclick = () => modal.classList.remove('active');
-        }
-
-        document.getElementById('comp-product-name').textContent = productName;
-        const list = document.getElementById('comparison-results-list');
-        list.innerHTML = results.map(r => `
-            <div class="comparison-item ${r.isPromotion ? 'is-promo' : ''}">
-                <div class="comp-store">${r.store}</div>
-                <div class="comp-name">${r.name}</div>
-                <div class="comp-price">
-                    ${r.isPromotion ? '<span class="promo-badge">PROMO</span>' : ''}
-                    € ${r.price.toFixed(2)}
+                <div class="modal-body">
+                    <p style="color: var(--text-light); margin-bottom: 15px;">
+                        A app não tem preços de supermercado ligados. Abra a pesquisa
+                        oficial da loja, confira o preço atual e escreva-o no item.
+                    </p>
+                    <div id="comparison-results-list" class="comparison-list"></div>
                 </div>
             </div>
-        `).join('');
-
-        modal.classList.add('active');
+        `;
+        document.body.appendChild(modal);
+        modal.querySelector('.close-modal').onclick = () => modal.classList.remove('active');
     }
-};
-
-async function loadPromotions() {
-    if (!appData.settings.notifications.promotions) {
-        return;
-    }
-    
-    try {
-        const stores = ['Intermarché', 'Aldi', 'Auchan', 'Mercado de Azambuja'];
-        const promotions = [];
-        
-        // Criar promoções inteligentes baseadas na base de dados
-        stores.forEach(store => {
-            const storeItems = [];
-            
-            // Buscar produtos em promoção neste supermercado
-            Object.entries(productDatabase).forEach(([productName, productData]) => {
-                const storeData = productData.stores[store];
-                if (storeData && storeData.isPromotion) {
-                    const discount = storeData.originalPrice 
-                        ? Math.round(((storeData.originalPrice - storeData.price) / storeData.originalPrice) * 100)
-                        : 0;
-                    
-                    storeItems.push({
-                        name: productName,
-                        category: productData.category,
-                        price: storeData.price,
-                        originalPrice: storeData.originalPrice,
-                        discount: `${discount}%`,
-                        quantity: storeData.quantity,
-                        unit: storeData.unit,
-                        isBestPrice: findBestPrice(productName).store === store
-                    });
-                }
-            });
-            
-            if (storeItems.length > 0) {
-                promotions.push({
-                    store: store,
-                    title: `Promoções ${store}`,
-                    description: `${storeItems.length} produtos em oferta`,
-                    validUntil: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-                    items: storeItems.sort((a, b) => {
-                        // Ordenar: melhor preço primeiro, depois por desconto
-                        if (a.isBestPrice && !b.isBestPrice) return -1;
-                        if (!a.isBestPrice && b.isBestPrice) return 1;
-                        return parseFloat(b.discount) - parseFloat(a.discount);
-                    })
-                });
-            }
-        });
-        
-        appData.promotions = promotions;
-        displayPromotions();
-        saveDataToStorage();
-    } catch (error) {
-        console.error('Erro ao carregar promoções:', error);
-    }
+    document.getElementById('comp-product-name').textContent = productName;
+    const list = document.getElementById('comparison-results-list');
+    list.innerHTML = window.PlanejadorUtils.supermarketSearchUrls(productName).map(({ store, url }) => `
+        <div class="comparison-item">
+            <div class="comp-store">${escapeHTML(store)}</div>
+            <a href="${escapeHTML(url)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline">
+                Pesquisar "${escapeHTML(productName)}"
+            </a>
+        </div>
+    `).join('');
+    modal.classList.add('active');
 }
 
 function displayPromotions() {
     const promotionsList = document.getElementById('promotions-list');
     if (!promotionsList) return;
-    
-    promotionsList.innerHTML = '';
-    
-    if (appData.promotions.length === 0) {
-        promotionsList.innerHTML = '<p style="text-align: center; padding: 40px; color: var(--text-light);">Nenhuma promoção encontrada no momento. Clique em "Atualizar" para buscar novas ofertas.</p>';
-        return;
-    }
-    
-    // Agrupar por categoria e mostrar comparações inteligentes
-    const categories = {};
-    appData.promotions.forEach(promo => {
-        promo.items.forEach(item => {
-            if (!categories[item.category]) {
-                categories[item.category] = [];
-            }
-            categories[item.category].push({
-                ...item,
-                store: promo.store
-            });
-        });
-    });
-    
-    // Mostrar comparação inteligente por categoria
-    Object.entries(categories).forEach(([category, items]) => {
-        const categoryCard = document.createElement('div');
-        categoryCard.style.cssText = 'background-color: #f9f9f9; border-radius: var(--radius); padding: 20px; margin-bottom: 25px; border-left: 4px solid var(--primary-color);';
-        
-        // Encontrar melhor preço na categoria
-        const bestPrices = {};
-        items.forEach(item => {
-            const best = findBestPrice(item.name);
-            if (best && (!bestPrices[item.name] || best.price < bestPrices[item.name].price)) {
-                bestPrices[item.name] = {
-                    product: item.name,
-                    store: best.store,
-                    price: best.price,
-                    quantity: best.data.quantity,
-                    unit: best.data.unit
-                };
-            }
-        });
-        
-        categoryCard.innerHTML = `
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-                <h4 style="color: var(--primary-dark);">
-                    <i class="fas fa-tags"></i> ${category} - Comparação de Preços
-                </h4>
-                <span style="background-color: var(--primary-color); color: white; padding: 5px 10px; border-radius: var(--radius); font-size: 0.8rem; font-weight: 600;">
-                    ${Object.keys(bestPrices).length} produtos comparados
-                </span>
-            </div>
-            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 15px;">
-                ${Object.entries(bestPrices).map(([productName, best]) => {
-                    const allStores = productDatabase[productName]?.stores || {};
-                    const comparison = Object.entries(allStores).map(([store, data]) => ({
-                        store,
-                        price: data.price,
-                        isPromotion: data.isPromotion,
-                        originalPrice: data.originalPrice,
-                        isBest: store === best.store
-                    })).sort((a, b) => a.price - b.price);
-                    
-                    return `
-                        <div style="background-color: white; padding: 15px; border-radius: var(--radius); border: 2px solid ${best.store === comparison[0].store ? 'var(--success-color)' : 'var(--border-color)'};">
-                            <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 10px;">
-                                <div>
-                                    <div style="font-weight: 600; color: var(--primary-dark); font-size: 1.1rem; margin-bottom: 5px;">
-                                        ${productName}
-                                        ${best.store === comparison[0].store ? '<span style="color: var(--success-color); margin-left: 5px;">🏆</span>' : ''}
-                                    </div>
-                                    <div style="font-size: 0.85rem; color: var(--text-light);">
-                                        ${best.quantity} ${best.unit}
-                                    </div>
-                                </div>
-                                ${best.store === comparison[0].store ? `
-                                    <span style="background-color: var(--success-color); color: white; padding: 3px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 600;">
-                                        MELHOR PREÇO
-                                    </span>
-                                ` : ''}
-                            </div>
-                            
-                            <div style="margin-bottom: 10px;">
-                                <div style="font-size: 1.3rem; font-weight: 700; color: var(--success-color);">
-                                    ${formatCurrency(best.price)}
-                                </div>
-                                <div style="font-size: 0.85rem; color: var(--text-light); margin-top: 3px;">
-                                    <i class="fas fa-store"></i> ${best.store}
-                                </div>
-                            </div>
-                            
-                            <div style="border-top: 1px dashed var(--border-color); padding-top: 10px; margin-top: 10px;">
-                                <div style="font-size: 0.8rem; color: var(--text-light); margin-bottom: 5px;">Outros preços:</div>
-                                ${comparison.filter(c => c.store !== best.store).slice(0, 2).map(comp => `
-                                    <div style="display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 3px;">
-                                        <span>${comp.store}:</span>
-                                        <span style="color: ${comp.price < best.price ? 'var(--success-color)' : 'var(--text-light)'};">
-                                            ${formatCurrency(comp.price)}
-                                            ${comp.isPromotion ? ` <span style="color: var(--danger-color); font-size: 0.75rem;">(${Math.round(((comp.originalPrice - comp.price) / comp.originalPrice) * 100)}%)</span>` : ''}
-                                        </span>
-                                    </div>
-                                `).join('')}
-                            </div>
-                        </div>
-                    `;
-                }).join('')}
-            </div>
-        `;
-        
-        promotionsList.appendChild(categoryCard);
-    });
-    
-    // Mostrar promoções por loja também
-    appData.promotions.forEach(promo => {
-        const promoCard = document.createElement('div');
-        promoCard.style.cssText = 'background-color: #f9f9f9; border-radius: var(--radius); padding: 20px; margin-bottom: 20px; border-left: 4px solid var(--secondary-color);';
-        
-        const validUntil = new Date(promo.validUntil);
-        const daysLeft = Math.ceil((validUntil - new Date()) / (1000 * 60 * 60 * 24));
-        
-        promoCard.innerHTML = `
-            <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 15px;">
-                <div>
-                    <h4 style="color: var(--primary-dark); margin-bottom: 5px;">
-                        <i class="fas fa-store"></i> ${promo.store}
-                    </h4>
-                    <p style="color: var(--text-light); font-size: 0.9rem;">${promo.description}</p>
-                </div>
-                <span style="background-color: var(--secondary-color); color: white; padding: 5px 10px; border-radius: var(--radius); font-size: 0.8rem; font-weight: 600;">
-                    ${daysLeft > 0 ? `${daysLeft} dias restantes` : 'Expirada'}
-                </span>
-            </div>
-            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px;">
-                ${promo.items.map(item => {
-                    const best = findBestPrice(item.name);
-                    const isBestPrice = best && best.store === promo.store;
-                    
-                    return `
-                        <div style="background-color: white; padding: 12px; border-radius: var(--radius); border: 2px solid ${isBestPrice ? 'var(--success-color)' : 'var(--border-color)'}; position: relative;">
-                            ${isBestPrice ? `
-                                <div style="position: absolute; top: -8px; right: 10px; background-color: var(--success-color); color: white; padding: 2px 8px; border-radius: 4px; font-size: 0.7rem; font-weight: 600;">
-                                    MELHOR PREÇO
-                                </div>
-                            ` : ''}
-                            <div style="font-weight: 600; color: var(--primary-dark); margin-bottom: 8px; font-size: 1rem;">
-                                ${item.name}
-                            </div>
-                            <div style="font-size: 0.8rem; color: var(--text-light); margin-bottom: 8px;">
-                                ${item.quantity} ${item.unit} • ${item.category}
-                            </div>
-                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
-                                <div>
-                                    ${item.originalPrice ? `
-                                        <span style="text-decoration: line-through; color: var(--text-light); font-size: 0.85rem;">${formatCurrency(item.originalPrice)}</span>
-                                    ` : ''}
-                                    <span style="color: var(--success-color); font-weight: 700; font-size: 1.1rem; margin-left: ${item.originalPrice ? '8px' : '0'};">
-                                        ${formatCurrency(item.price)}
-                                    </span>
-                                </div>
-                                ${item.discount ? `
-                                    <span style="background-color: var(--danger-color); color: white; padding: 3px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 600;">
-                                        ${item.discount}
-                                    </span>
-                                ` : ''}
-                            </div>
-                            ${best && best.store !== promo.store ? `
-                                <div style="font-size: 0.75rem; color: var(--text-light); margin-top: 5px; padding-top: 5px; border-top: 1px dashed var(--border-color);">
-                                    <i class="fas fa-info-circle"></i> Mais barato em ${best.store}: ${formatCurrency(best.price)}
-                                </div>
-                            ` : ''}
-                        </div>
-                    `;
-                }).join('')}
-            </div>
-        `;
-        
-        promotionsList.appendChild(promoCard);
-    });
-    
-    showToast(`${appData.promotions.length} promoções carregadas com comparação inteligente!`, 'success');
+    promotionsList.innerHTML = `
+        <p style="text-align: center; padding: 30px; color: var(--text-light);">
+            Sem fonte de preços/promoções ligada: esta app não inventa ofertas.
+            Use o botão de pesquisa em cada item da lista para abrir a loja
+            (Continente/Auchan) e conferir o preço atual.
+        </p>`;
 }
 
 // ============================================
@@ -2575,17 +1968,31 @@ function displayPromotions() {
 // ============================================
 
 function saveSettings() {
-    appData.settings.userName = document.getElementById('user-name').value;
-    appData.monthlyBudget = parseFloat(document.getElementById('monthly-budget').value) || 1000;
-    appData.peopleCount = parseInt(document.getElementById('settings-people').value) || 2;
+    const monthly = parseFloat(document.getElementById('monthly-budget').value);
+    const people = parseInt(document.getElementById('settings-people').value, 10);
+    appData.settings.userName = document.getElementById('user-name').value.trim() || appData.settings.userName;
+    if (Number.isFinite(monthly) && monthly >= 0) appData.monthlyBudget = monthly;
+    if (Number.isInteger(people) && people >= 1 && people <= 10) appData.peopleCount = people;
     appData.settings.unitPreference = document.getElementById('unit-preference').value;
     appData.settings.notifications.shopping = document.getElementById('notif-shopping').checked;
-    appData.settings.notifications.promotions = document.getElementById('notif-promotions').checked;
     appData.settings.notifications.recipes = document.getElementById('notif-recipes').checked;
-    
+
+    const keyInput = document.getElementById('spoonacular-key');
+    const typedKey = keyInput?.value.trim();
+    try {
+        if (typedKey) localStorage.setItem(SPOONACULAR_KEY_STORAGE, typedKey);
+        if (document.getElementById('spoonacular-key-clear')?.checked) {
+            localStorage.removeItem(SPOONACULAR_KEY_STORAGE);
+        }
+    } catch (e) {
+        console.error('Erro ao guardar chave:', e);
+    }
+    if (keyInput) keyInput.value = '';
+
     updatePeopleCount();
+    updateSettingsUI();
     saveDataToStorage();
-    showToast('Configurações salvas!', 'success');
+    showToast('Configurações guardadas!', 'success');
 }
 
 function resetSettings() {
@@ -2596,7 +2003,6 @@ function resetSettings() {
             currency: "EUR",
             notifications: {
                 shopping: true,
-                promotions: true,
                 recipes: false
             }
         };
@@ -2614,8 +2020,10 @@ function resetSettings() {
 // ============================================
 
 function exportData() {
+    // A chave Spoonacular vive fora de appData e nunca entra na exportação.
+    const { promotions, ...exportable } = appData;
     const data = {
-        appData: appData,
+        appData: exportable,
         exportDate: new Date().toISOString(),
         exportType: "Planejador Alimentar"
     };
@@ -2630,8 +2038,32 @@ function exportData() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
     
     showToast('Dados exportados com sucesso!', 'success');
+}
+
+async function importData(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+        const parsed = JSON.parse(await file.text());
+        const clean = window.PlanejadorUtils.sanitizeAppData(parsed);
+        if (!clean) {
+            showToast('Ficheiro não reconhecido: nada foi importado.', 'error');
+            return;
+        }
+        if (!confirm('Substituir os dados atuais pelos do ficheiro importado?')) return;
+        Object.assign(appData, clean);
+        updateUI();
+        updateInventory();
+        saveDataToStorage();
+        showToast('Dados importados!', 'success');
+    } catch (error) {
+        console.error('Erro ao importar:', error);
+        showToast('Erro ao importar: ficheiro inválido. Nada foi alterado.', 'error');
+    }
 }
 
 // ============================================

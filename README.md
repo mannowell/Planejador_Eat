@@ -1,268 +1,89 @@
-# 🍽️ Planejador Alimentar - Cardápio & Compras
+# Planejador Alimentar — Cardápio & Compras
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
-[![HTML5](https://img.shields.io/badge/HTML5-E34F26.svg?logo=html5&logoColor=white)](https://developer.mozilla.org/en-US/docs/Web/HTML)
-[![CSS3](https://img.shields.io/badge/CSS3-1572B6.svg?logo=css3&logoColor=white)](https://developer.mozilla.org/en-US/docs/Web/CSS)
-[![JavaScript](https://img.shields.io/badge/JavaScript-ES6+-F7DF1E.svg?logo=javascript&logoColor=black)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
-[![Chart.js](https://img.shields.io/badge/Chart.js-4.x-FF6384.svg?logo=chartdotjs&logoColor=white)](https://www.chartjs.org/)
-[![TheMealDB](https://img.shields.io/badge/TheMealDB-API-20B2AA.svg)](https://www.themealdb.com/api.php)
-[![FontAwesome](https://img.shields.io/badge/FontAwesome-6.0-528DD7.svg?logo=fontawesome&logoColor=white)](https://fontawesome.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Sistema completo de planejamento alimentar com cardápio semanal, lista de compras inteligente, controle de despesas e integração com API de receitas.
+App web + PWA instalável (HTML/CSS/JS, sem build nem servidor) para planear
+o cardápio da semana, montar a lista de compras, registar despesas e
+pesquisar receitas. **Os dados ficam só neste aparelho** (`localStorage`):
+sem conta, sem servidor, sem sincronização entre telemóveis.
 
-## 📋 Funcionalidades
+## O que faz (e o que não faz)
 
-### ✨ Principais Recursos
+- **Cardápio semanal** editável dia a dia; geração automática a partir de
+  receitas reais da [TheMealDB](https://www.themealdb.com/api.php)
+  (gratuita, sem chave, receitas em inglês traduzidas quando possível via
+  MyMemory — a tradução pode falhar e o original fica). O pequeno-almoço
+  gerado é uma sugestão fixa editável. Se a API falhar, o cardápio anterior
+  é mantido.
+- **Lista de compras** manual ou gerada dos ingredientes das receitas do
+  cardápio. Na lista gerada, a quantidade é o nº de receitas onde o
+  ingrediente aparece (não é peso/medida) e **o preço fica por preencher**:
+  a app não tem base de preços de supermercado, não inventa preços,
+  promoções nem "economias". O botão de pesquisa de cada item abre a loja
+  oficial (Continente/Auchan) para conferir o preço atual.
+- **Despesas** registadas por si, com totais de 7/30 dias, média, maior
+  despesa e gráficos (Chart.js) dos seus dados.
+- **Nota fiscal**: câmara ou imagem com OCR no aparelho (Tesseract.js,
+  português) ou texto colado. O OCR erra — confira os itens antes de
+  confiar nos valores.
+- **Inventário** da casa, alimentado ao marcar itens como comprados.
+- **Receitas**: pesquisa na TheMealDB; a [Spoonacular](https://spoonacular.com/food-api)
+  é opcional e só é consultada se guardar **a sua** chave nas
+  Configurações (fica só neste aparelho e nunca entra na exportação).
+- **Exportar/importar JSON** dos seus dados (cópia de segurança).
+- Começa **vazia**: sem dados de exemplo disfarçados de reais.
 
-- **📅 Cardápio Semanal**: Planeje refeições para a semana inteira
-- **🛒 Lista de Compras Inteligente**: Organize por categoria e loja
-- **💰 Controle de Despesas**: Acompanhe gastos com gráficos interativos
-- **📸 Escaneamento de Notas Fiscais**: Use a câmera do celular para adicionar itens automaticamente
-- **🍳 Biblioteca de Receitas**: Busque receitas reais da API TheMealDB
-- **💾 Persistência de Dados**: Todos os dados são salvos localmente no navegador
-- **📊 Gráficos Interativos**: Visualize gastos por categoria e tendências
+Limites assumidos: sem sincronização, sem preços/promoções de lojas, sem
+valores nutricionais, tradução automática imperfeita, OCR imperfeito.
 
-## 🚀 Como Usar
+## Como usar
 
-### Instalação
+Abra `index.html` num navegador, ou sirva a pasta:
 
-1. Baixe ou clone este repositório
-2. Abra o arquivo `index.html` no seu navegador
-3. Pronto! Não precisa de servidor ou instalação
-
-### Uso Básico
-
-1. **Configurar Perfil**: Vá em "Configurações" e defina:
-   - Número de pessoas
-   - Orçamento semanal/mensal
-   - Preferências alimentares
-
-2. **Criar Cardápio**:
-   - Clique em "Gerar Cardápio Automático" para criar um cardápio baseado no seu orçamento
-   - Ou edite manualmente cada dia da semana
-
-3. **Gerar Lista de Compras**:
-   - Clique em "Gerar Lista de Compras" para criar uma lista baseada no cardápio
-   - Adicione itens manualmente ou escaneie uma nota fiscal
-
-4. **Registrar Compras**:
-   - Adicione despesas manualmente
-   - Ou use a câmera para escanear notas fiscais
-
-5. **Explorar Receitas**:
-   - Vá na aba "Receitas"
-   - Busque receitas online ou explore por categoria
-
-## 🔌 APIs Utilizadas
-
-### 1. TheMealDB API (Receitas)
-
-**URL Base**: `https://www.themealdb.com/api/json/v1/1`
-
-**Endpoints Utilizados**:
-- `search.php?s={nome}` - Buscar receitas por nome
-- `filter.php?c={categoria}` - Filtrar por categoria
-- `lookup.php?i={id}` - Obter detalhes de uma receita
-- `random.php` - Receitas aleatórias
-
-**Exemplo de Uso**:
-```javascript
-// Buscar receitas
-fetch('https://www.themealdb.com/api/json/v1/1/search.php?s=chicken')
-  .then(response => response.json())
-  .then(data => console.log(data.meals));
+```bash
+python3 -m http.server 8000
+# http://localhost:8000
 ```
 
-**Categorias Disponíveis**:
-- Beef (Carne)
-- Chicken (Frango)
-- Seafood (Frutos do Mar)
-- Vegetarian (Vegetariano)
-- Dessert (Sobremesa)
-- E muitas outras...
+Publicado (HTTPS), é instalável como app: no telemóvel, menu do navegador
+→ **Adicionar ao ecrã principal**. Offline, abre o que já foi visitado;
+receitas e tradução precisam de rede.
 
-**Limitações**:
-- API gratuita e pública
-- Não requer autenticação
-- Rate limit: ~5 requisições por segundo
+## Testes
 
-### 2. MediaDevices API (Câmera)
-
-**Uso**: Acesso à câmera do dispositivo para escanear notas fiscais
-
-**Código de Exemplo**:
-```javascript
-// Solicitar acesso à câmera
-const stream = await navigator.mediaDevices.getUserMedia({
-    video: { facingMode: 'environment' }
-});
+```bash
+node --test tests/utils.test.mjs
 ```
 
-**Requisitos**:
-- HTTPS (ou localhost para desenvolvimento)
-- Permissão do usuário
-- Navegador moderno com suporte a MediaDevices
+Testam os utilitários puros (`utils.js`): escape de HTML, parsing de nota
+fiscal, totais da lista/despesas, links das lojas e validação dos dados
+guardados/importados.
 
-**Navegadores Suportados**:
-- Chrome/Edge (versão 53+)
-- Firefox (versão 36+)
-- Safari (versão 11+)
-- Opera (versão 40+)
-
-### 3. LocalStorage API (Persistência)
-
-**Uso**: Salvar dados localmente no navegador
-
-**Chave Utilizada**: `planejadorAlimentar`
-
-**Estrutura dos Dados**:
-```json
-{
-  "peopleCount": 2,
-  "weeklyBudget": 250,
-  "mealPlan": {...},
-  "shoppingList": [...],
-  "expenses": [...],
-  "recipes": [...]
-}
-```
-
-## 📱 Funcionalidades por Seção
-
-### Dashboard
-- Visão geral do cardápio da semana
-- Preview da lista de compras
-- Últimas despesas
-- Estatísticas rápidas
-- Sugestões de receitas econômicas
-
-### Cardápio
-- Visualização semanal completa
-- Configuração de pessoas e orçamento
-- Preferências alimentares
-- Geração automática de cardápio
-
-### Compras
-- Lista completa de itens
-- Organização por categoria/loja
-- Adição manual ou por escaneamento
-- Marcação de itens comprados
-- Cálculo automático de totais
-
-### Despesas
-- Histórico completo de compras
-- Gráficos de distribuição por categoria
-- Gráfico de tendência mensal
-- Estatísticas de economia
-- Filtros e busca
-
-### Receitas
-- Busca online de receitas
-- Filtro por categoria
-- Detalhes completos (ingredientes, instruções)
-- Links para vídeos no YouTube
-- Adição ao cardápio
-
-### Configurações
-- Perfil do usuário
-- Orçamentos
-- Preferências de notificação
-- Unidades de medida
-- Exportar/importar dados
-
-## 🎨 Tecnologias Utilizadas
-
-- **HTML5**: Estrutura semântica
-- **CSS3**: Design moderno e responsivo
-- **JavaScript (ES6+)**: Lógica da aplicação
-- **Chart.js**: Gráficos interativos
-- **Font Awesome**: Ícones
-- **TheMealDB API**: Receitas reais
-- **LocalStorage**: Persistência de dados
-
-## 🔧 Melhorias Implementadas
-
-### Funcionalidades Reais (não simuladas)
-
-1. ✅ **Persistência Real**: Dados salvos no LocalStorage
-2. ✅ **API de Receitas**: Integração com TheMealDB
-3. ✅ **Câmera Real**: Acesso à câmera do dispositivo
-4. ✅ **Gráficos Funcionais**: Chart.js com dados reais
-5. ✅ **Validações**: Tratamento de erros e validações
-6. ✅ **Responsivo**: Funciona em mobile e desktop
-
-### Melhorias de UX
-
-- Notificações toast para feedback
-- Animações suaves
-- Design moderno e intuitivo
-- Navegação por abas
-- Modais para ações rápidas
-
-## 📝 Estrutura de Arquivos
+## Estrutura
 
 ```
-Planejador_Eat/
-│
-├── index.html          # Página principal
-├── styles.css          # Estilos
-├── app.js              # Lógica da aplicação
-├── README.md           # Documentação
-├── API_GUIDE.md        # Guia de APIs
+index.html            página e secções
+styles.css            estilos
+app.js                lógica da app
+utils.js              utilitários puros testáveis (sem DOM/rede)
+pwa.js / sw.js        registo e service worker (app shell offline)
+manifest.webmanifest  manifesto PWA
+scripts/generate-icons.py  ícones gerados por código (build)
+tests/                testes node:test
+API_GUIDE.md          APIs usadas e limites reais
+vercel.json           publicação estática gratuita (gera ícones no build)
 ```
 
-## 🚨 Limitações e Melhorias Futuras
+## Segurança
 
-### Limitações Atuais
+- Nenhuma chave de API no código. (Uma chave Spoonacular esteve hardcoded
+  numa versão antiga e está no histórico do Git: deve ser rodada/revogada
+  pelo dono; apagar do ficheiro atual não a tira do histórico.)
+- Texto do utilizador e das APIs é escapado antes de ir para o HTML;
+  URLs de imagens/links só http(s).
+- Dados importados/guardados são validados campo a campo.
 
-1. **OCR de Notas Fiscais**: O escaneamento usa Tesseract.js (client-side) para reconhecimento de texto. A precisão depende da qualidade da imagem e pode variar.
+## Autor e licença
 
-2. **Sincronização**: Dados apenas locais (sem nuvem)
-   - Solução: Integrar com Firebase ou backend próprio
-
-3. **Preços**: Preços são estimados/manuais
-   - Solução: Integrar com APIs de supermercados
-
-### Melhorias Sugeridas
-
-- [ ] Sincronização em nuvem
-- [ ] App mobile (PWA)
-- [ ] Integração com APIs de supermercados para preços
-- [ ] Sistema de notificações push
-- [ ] Compartilhamento de receitas
-- [ ] Modo offline completo
-- [ ] Exportação para PDF
-- [ ] Integração com calendário
-
-## 👤 Autor
-
-**Wellison Oliveira** ([@mannowell](https://github.com/mannowell))
-
-Desenvolvido com ❤️ para facilitar o planejamento alimentar.
-
-## 📄 Licença
-
-Este projeto está licenciado sob a licença **MIT**. Veja o arquivo [LICENSE](LICENSE) para mais detalhes.
-
-## 🤝 Contribuindo
-
-Contribuições são bem-vindas! Siga os passos abaixo:
-
-1. Faça um fork do projeto
-2. Crie uma branch para sua feature (`git checkout -b feature/MinhaFeature`)
-3. Commit suas mudanças (`git commit -m 'Adiciona nova feature'`)
-4. Push para a branch (`git push origin feature/MinhaFeature`)
-5. Abra um Pull Request
-
-## 🙏 Agradecimentos
-
-- **TheMealDB**: Por fornecer a API gratuita de receitas
-- **Chart.js**: Por fornecer gráficos incríveis
-- **Font Awesome**: Pelos ícones
-
-## 📞 Suporte
-
-Para dúvidas ou problemas:
-1. Verifique a documentação acima
-2. Consulte o código comentado
-3. Abra uma issue no repositório
+**Wellison Oliveira** ([@mannowell](https://github.com/mannowell)) ·
+Licença [MIT](LICENSE).
