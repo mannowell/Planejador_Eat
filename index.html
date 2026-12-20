@@ -4,6 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Planejador Alimentar - Cardápio & Compras</title>
+    <meta name="description" content="Cardápio semanal, lista de compras, despesas e receitas (TheMealDB). Dados só neste aparelho.">
+    <meta name="theme-color" content="#2e7d32">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" href="icons/icon-192.png" type="image/png">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Planejador">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="styles.css">
 </head>
@@ -23,7 +30,7 @@
                     <div class="user-avatar">2P</div>
                     <div>
                         <h3>Para 2 Pessoas</h3>
-                        <p id="current-week">Semana 25/2023</p>
+                        <p id="current-week">Semana atual</p>
                     </div>
                 </div>
             </div>
@@ -38,21 +45,21 @@
                 <div class="stat-card">
                     <div class="stat-info">
                         <h3>Itens na Lista</h3>
-                        <div class="stat-value" id="stat-items">18</div>
+                        <div class="stat-value" id="stat-items">0</div>
                     </div>
                     <i class="fas fa-shopping-cart"></i>
                 </div>
                 <div class="stat-card">
                     <div class="stat-info">
                         <h3>Refeições Planejadas</h3>
-                        <div class="stat-value" id="stat-meals">21</div>
+                        <div class="stat-value" id="stat-meals">0</div>
                     </div>
                     <i class="fas fa-utensils"></i>
                 </div>
                 <div class="stat-card">
                     <div class="stat-info">
-                        <h3>Economia Esta Semana</h3>
-                        <div class="stat-value" id="stat-savings">€ 45,00</div>
+                        <h3>Orçamento Restante (estimado)</h3>
+                        <div class="stat-value" id="stat-savings">€ 0.00</div>
                     </div>
                     <i class="fas fa-piggy-bank"></i>
                 </div>
@@ -213,15 +220,6 @@
                             <label style="display: flex; align-items: center; gap: 5px;">
                                 <input type="checkbox" id="pref-vegetarian"> Vegetariano
                             </label>
-                            <label style="display: flex; align-items: center; gap: 5px;">
-                                <input type="checkbox" id="pref-lowcarb"> Low Carb
-                            </label>
-                            <label style="display: flex; align-items: center; gap: 5px;">
-                                <input type="checkbox" id="pref-lactosefree"> Sem Lactose
-                            </label>
-                            <label style="display: flex; align-items: center; gap: 5px;">
-                                <input type="checkbox" id="pref-economy" checked> Econômico
-                            </label>
                         </div>
                     </div>
                 </div>
@@ -253,9 +251,6 @@
             <div class="card">
                 <div class="card-header">
                     <h3>Lista de Compras da Semana</h3>
-                    <button class="btn btn-outline" id="optimize-prices" style="font-size: 0.9rem;">
-                        <i class="fas fa-magic"></i> Otimizar Preços
-                    </button>
                 </div>
                 <div class="card-body">
                     <div class="shopping-list" id="full-shopping-list">
@@ -265,11 +260,7 @@
                 <div class="card-header" style="border-top: 1px solid var(--border-color);">
                     <div>
                         <h3>Total Estimado: <span id="shopping-total">€ 0,00</span></h3>
-                        <p style="font-size: 0.85rem; color: var(--text-light); margin-top: 5px;">
-                            <span id="savings-info" style="display: none;">
-                                <i class="fas fa-piggy-bank"></i> Economia possível: <span id="possible-savings" style="color: var(--success-color); font-weight: 600;">€ 0,00</span>
-                            </span>
-                        </p>
+                        <p style="font-size: 0.85rem; color: var(--text-light); margin-top: 5px;">Preços escritos por si; 0 = por preencher. Sem fonte de preços ligada.</p>
                     </div>
                     <button class="btn btn-secondary" id="print-list">
                         <i class="fas fa-print"></i> Imprimir Lista
@@ -279,7 +270,7 @@
 
             <div class="card" style="margin-top: 25px;">
                 <div class="card-header">
-                    <h3><i class="fas fa-store"></i> Organizar por Loja</h3>
+                    <h3><i class="fas fa-store"></i> Organizar por Categoria</h3>
                 </div>
                 <div class="card-body">
                     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px;" id="shopping-by-store">
@@ -288,17 +279,17 @@
                 </div>
             </div>
 
-            <!-- Promoções -->
+            <!-- Preços nas lojas -->
             <div class="card" style="margin-top: 25px;">
                 <div class="card-header">
-                    <h3><i class="fas fa-tags"></i> Promoções dos Supermercados</h3>
+                    <h3><i class="fas fa-tags"></i> Preços nas Lojas</h3>
                     <button class="btn btn-outline" id="refresh-promotions">
-                        <i class="fas fa-sync"></i> Atualizar
+                        <i class="fas fa-info-circle"></i> Como funciona
                     </button>
                 </div>
                 <div class="card-body">
                     <div id="promotions-list">
-                        <!-- Promoções serão geradas por JavaScript -->
+                        <!-- Ajuda de preços gerada por JavaScript -->
                     </div>
                 </div>
             </div>
@@ -319,15 +310,15 @@
                     <div class="expense-value" id="expense-week">€ 0,00</div>
                 </div>
                 <div class="expense-card">
-                    <h4>Média Semanal</h4>
+                    <h4>Média por Despesa</h4>
                     <div class="expense-value" id="expense-average">€ 0,00</div>
                 </div>
                 <div class="expense-card">
-                    <h4>Economia Mensal</h4>
+                    <h4>Gasto Últimos 30 Dias</h4>
                     <div class="expense-value" id="expense-monthly">€ 0,00</div>
                 </div>
                 <div class="expense-card">
-                    <h4>Maior Economia</h4>
+                    <h4>Maior Despesa</h4>
                     <div class="expense-value" id="expense-max">€ 0,00</div>
                 </div>
             </div>
@@ -335,9 +326,6 @@
             <div class="card">
                 <div class="card-header">
                     <h3>Histórico de Compras</h3>
-                    <button class="btn btn-outline" id="filter-expenses">
-                        <i class="fas fa-filter"></i> Filtrar
-                    </button>
                 </div>
                 <div class="card-body">
                     <div class="expense-list" id="expense-history">
@@ -353,11 +341,11 @@
                 <div class="card-body">
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 30px;">
                         <div>
-                            <h4 style="margin-bottom: 15px; color: var(--primary-dark);">Por Categoria</h4>
+                            <h4 style="margin-bottom: 15px; color: var(--primary-dark);">Lista Atual por Categoria</h4>
                             <canvas id="category-chart" style="max-height: 300px;"></canvas>
                         </div>
                         <div>
-                            <h4 style="margin-bottom: 15px; color: var(--primary-dark);">Tendência Mensal</h4>
+                            <h4 style="margin-bottom: 15px; color: var(--primary-dark);">Despesas por Semana</h4>
                             <canvas id="trend-chart" style="max-height: 300px;"></canvas>
                         </div>
                     </div>
@@ -472,18 +460,6 @@
                                 <input type="checkbox" id="notif-shopping" checked>
                                 Lembrete de lista de compras
                             </label>
-                            <label style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
-                                <input type="checkbox" id="notif-promotions" checked>
-                                Alertas de promoções
-                            </label>
-                            <div style="margin-left: 30px; margin-top: 10px; padding: 15px; background-color: #f9f9f9; border-radius: var(--radius);">
-                                <p style="font-size: 0.9rem; color: var(--text-light); margin-bottom: 10px;">
-                                    <strong>Supermercados monitorados:</strong> Intermarché, Aldi, Auchan, Mercado de Azambuja
-                                </p>
-                                <button class="btn btn-outline" id="load-promotions" style="font-size: 0.9rem;">
-                                    <i class="fas fa-sync"></i> Carregar Promoções
-                                </button>
-                            </div>
                             <label style="display: flex; align-items: center; gap: 10px;">
                                 <input type="checkbox" id="notif-recipes">
                                 Sugestões de receitas
@@ -491,6 +467,32 @@
                         </div>
                     </div>
                     
+                    <div class="form-group">
+                        <label>Chave Spoonacular (opcional)</label>
+                        <input type="password" class="form-control" id="spoonacular-key" autocomplete="off" placeholder="Opcional: a sua chave Spoonacular">
+                        <p style="font-size: 0.85rem; color: var(--text-light); margin-top: 5px;">
+                            Sem chave, as receitas vêm só da TheMealDB (gratuita, em inglês).
+                            A chave fica guardada só neste aparelho e nunca entra na exportação.
+                        </p>
+                        <label style="display: flex; align-items: center; gap: 10px; margin-top: 10px;">
+                            <input type="checkbox" id="spoonacular-key-clear">
+                            Apagar a chave guardada ao salvar
+                        </label>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Dados (só neste aparelho)</label>
+                        <p style="font-size: 0.85rem; color: var(--text-light); margin-bottom: 10px;">
+                            Cardápio, lista, despesas e inventário ficam no navegador deste
+                            aparelho (localStorage), sem servidor nem sincronização. Exporte
+                            para fazer cópia de segurança.
+                        </p>
+                        <label class="btn btn-outline" for="import-data" style="cursor: pointer;">
+                            <i class="fas fa-upload"></i> Importar dados (JSON exportado)
+                        </label>
+                        <input type="file" id="import-data" accept="application/json,.json" style="display: none;">
+                    </div>
+
                     <div class="form-group">
                         <label>Unidade de Medida Preferida</label>
                         <select class="form-control" id="unit-preference">
@@ -520,7 +522,7 @@
         <div class="modal" id="camera-modal">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h3><i class="fas fa-camera"></i> Escanear Nota Fiscal</h3>
+                    <h3><i class="fas fa-camera"></i> Ler Nota Fiscal (OCR)</h3>
                     <button class="close-modal">&times;</button>
                 </div>
                 <div class="modal-body">
@@ -537,7 +539,7 @@
                     <div class="form-group">
                         <label>Ou carregue uma imagem/insira dados manualmente:</label>
                         <input type="file" id="receipt-upload" accept="image/*" class="form-control" style="margin-bottom: 10px;">
-                        <textarea class="form-control" id="manual-receipt" rows="4" placeholder="Cole aqui os itens da nota fiscal (um por linha)"></textarea>
+                        <textarea class="form-control" id="manual-receipt" rows="4" placeholder="Cole aqui os itens da nota fiscal, um por linha com preço (ex.: ARROZ 1KG € 2,49). Confira os itens: o OCR pode errar."></textarea>
                     </div>
                     
                     <div class="camera-controls">
@@ -548,7 +550,7 @@
                             <i class="fas fa-camera"></i> Capturar Foto
                         </button>
                         <button class="btn btn-secondary" id="simulate-scan">
-                            <i class="fas fa-magic"></i> Processar Texto
+                            <i class="fas fa-align-left"></i> Processar Texto Colado
                         </button>
                         <button class="btn btn-outline" id="cancel-scan">
                             <i class="fas fa-times"></i> Cancelar
@@ -635,9 +637,9 @@
         </div>
 
         <footer>
-            <p>Planejador Alimentar &copy; 2025 - Sistema Integrado de Cardápio e Compras</p>
+            <p>Planejador Alimentar — cardápio, lista de compras e despesas, com dados só neste aparelho.</p>
             <p style="margin-top: 10px; font-size: 0.9rem;">
-                <i class="fas fa-mobile-alt"></i> Use a câmera do seu celular para escanear notas fiscais automaticamente
+                <i class="fas fa-mobile-alt"></i> Instale como app: no telemóvel, menu do navegador → Adicionar ao ecrã principal.
             </p>
         </footer>
     </div>
@@ -645,7 +647,9 @@
     <!-- Scripts -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.0.3/dist/tesseract.min.js"></script>
+    <script src="utils.js"></script>
     <script src="app.js"></script>
+    <script src="pwa.js"></script>
 </body>
 </html>
 

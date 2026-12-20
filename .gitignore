@@ -1,0 +1,18 @@
+# Dependências / builds
+node_modules/
+.vercel/
+
+# Ícones PWA gerados por código (scripts/generate-icons.py, corre no build)
+icons/*.png
+
+# Segredos e dados pessoais — nunca versionar
+.env
+.env.*
+*.key
+planejador-alimentar-*.json
+
+# Sistema / editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
